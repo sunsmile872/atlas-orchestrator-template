@@ -4,6 +4,10 @@
 *.pem
 *.key
 node_modules/
+__pycache__/
+*.pyc
+.venv/
 backups/
 projects/**/*.pdf
 projects/**/*.docx
+projects/**/*.pptx

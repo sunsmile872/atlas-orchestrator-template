@@ -23,7 +23,8 @@
    cd ~/.gemini/config/skills/pmr-slide-creator/templates/bento_engine && npm install
    ```
    *(Keep your skills directory as its own repository so skill updates never collide with project commits.)*
-4. **Runtime Tools (Optional, for Document/Slide Recipes)**:
+4. **Runtime Tools & Plugins (Optional, for Document/Slide Recipes)**:
+   - **Presentation Platform (Canva-First)**: Enable the `canva` MCP plugin and optional `@canva/cli` (Node.js) for live deck delivery, `canva_manifest.json` binding, and preview-gated Mode 3 edits.
    - Python (`uv`, `python-pptx`, `pymupdf`, `python-docx`, `pillow`, `matplotlib`)
    - Node.js (`pptxgenjs`) and LibreOffice (`soffice`) for slide rendering/audits
 

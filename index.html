@@ -750,8 +750,8 @@
         model: "flash / inherit",
         name: "Slide & Visual Designer",
         domain: "Presentations, One-Page Guides & A4 Infographics",
-        skills: ["slide-creator", "slide-auditor", "guide-maker"],
-        constraint: "Reads verified numbers from SOT.md only; enforces concise bullets and Navy/Teal/Mint visual standards",
+        skills: ["slide-creator", "slide-auditor", "guide-maker", "antislop-copywriting", "canva-edit-design", "canva-design-feedback", "canva-brand-check", "canva-cli"],
+        constraint: "Canva-First Platform: deliver decks to Canva (per-topic folder + optional Brand Kit + canva_manifest.json) with preview approval before commit; read verified numbers from SOT.md only; enforce concise bullets and Navy/Teal/Mint visual standards",
         prompt: "@atlas build deck + 1-page handout for topic Y"
       },
       "04": {
@@ -859,12 +859,12 @@
       },
       {
         title: "3. paper-study-club-recipe",
-        flow: "Ingest Paper → Core Mental Model (1 paragraph) → Evidence Map & Toy Math → Statistical Weaknesses → 5-Question Recall Quiz",
+        flow: "Ingest Paper → Core Mental Model + Evidence Map + Toy Math + Quiz → Optional Deck (03) → Gate 11 & 12 → Canva Delivery",
         prompt: "@atlas journal club this paper"
       },
       {
         title: "4. conference-deck-recipe",
-        flow: "02 (Vault) + 06 (Databases) lock SOT → 03 (slides + speaker notes + A4 handout) → 11 & 12 (Citation + Visual QA)",
+        flow: "02 (Vault) + 06 (Databases) lock SOT → 03 (slides + speaker notes + A4 handout) → 11 & 12 (Citation + Visual QA) → Canva Delivery",
         prompt: "@atlas build presentation for topic Y"
       },
       {
@@ -940,6 +940,10 @@
       {
         title: "Compact Execution Trace (Trace-Only)",
         flow: "Open completed work replies with 1 top-line 🧭 Trace: badge (Inline / Subagent / Swarm / Gate 11-12) in Chat UI only — zero mid-turn tool spam."
+      },
+      {
+        title: "Plan/Execute × Subagent Hard Lock",
+        flow: "Even after planning mode, the execution model stays Coordinator (01) and must dispatch owning Specialists (05/06/02/03) + isolated Tier 3 Gates (11 & 12) instead of authoring major deliverables inline."
       }
     ];
 
