@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "enabled": true,
+  "drive_root_name": "Antigravity_Checkpoints",
+  "project_folder_name": "atlas-orchestrator",
+  "drive_project_folder_id": "",
+  "drive_latest_folder_id": "",
+  "drive_snapshots_folder_id": "",
+  "rules": [
+    {
+      "base": "projects",
+      "extensions": [
+        ".pdf",
+        ".docx",
+        ".pptx",
+        ".xlsx",
+        ".mp4",
+        ".mov",
+        ".m4a"
+      ]
+    },
+    {
+      "base": "outputs",
+      "extensions": [
+        ".pdf",
+        ".docx",
+        ".pptx",
+        ".xlsx",
+        ".mp4",
+        ".mov",
+        ".m4a",
+        ".png",
+        ".jpg",
+        ".jpeg"
+      ]
+    }
+  ],
+  "exclude_dirs": [
+    "textbook reference",
+    "reference_papers",
+    "tmp_downloads",
+    "audit_buffer",
+    "renders",
+    "_archive_legacy_v1",
+    "inbox_gemini",
+    "exports",
+    ".venv",
+    "node_modules",
+    "dist",
+    "__pycache__",
+    ".git",
+    "backups"
+  ],
+  "exclude_patterns": [
+    ".DS_Store",
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
+    "token.json",
+    "client_secret*.json"
+  ],
+  "max_file_mb": 500
+}

@@ -11,3 +11,9 @@ backups/
 projects/**/*.pdf
 projects/**/*.docx
 projects/**/*.pptx
+projects/**/*.xlsx
+projects/**/*.mp4
+projects/**/*.mov
+outputs/
+.hybrid-rollback-stash/
+

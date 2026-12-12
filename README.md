@@ -39,6 +39,9 @@
 ## 3. Repository Contents
 
 * [`AGENTS.md`](AGENTS.md) — Complete system prompt & routing specification
+* [`BOOTSTRAP.md`](BOOTSTRAP.md) — First-run setup guide & AI onboarding prompt (Private GitHub + Google Drive Hybrid Checkpoint)
+* [`scripts/setup_private.sh`](scripts/setup_private.sh) — Automated setup script creating your own **Private** GitHub repo & personal Google Drive Time Capsule
+* [`.hybridsync.example`](.hybridsync.example) — Template allowlist config for Hybrid Google Drive binary checkpoints
 * [`README.md`](README.md) — Human-friendly guide & prompt cheat sheet
 * [`projects-summary.md`](projects-summary.md) — Central index of active Full Projects
 * [`index.html`](index.html) — Interactive SVG Architecture Diagram (Dark Navy / Teal / Mint)

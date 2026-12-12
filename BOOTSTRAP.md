@@ -22,9 +22,19 @@
    git clone https://github.com/sunsmile872/atlas-skills-template.git ~/.gemini/config/skills
    cd ~/.gemini/config/skills/pmr-slide-creator/templates/bento_engine && npm install
    ```
-   *(Keep your skills directory as its own repository so skill updates never collide with project commits.)*
-4. **Runtime Tools & Plugins (Optional, for Document/Slide Recipes)**:
+   *(Keep your skills directory linked to `atlas-skills-template` so you can run `git pull` anytime for skill updates without colliding with your private project commits.)*
+4. **Set Up Your Private GitHub Repo + Personal Google Drive Hybrid Checkpoint (Recommended)**:
+   - Run the automated setup script (or ask your AI to run it during your first chat below):
+     ```bash
+     bash scripts/setup_private.sh my-atlas-os
+     ```
+   - What this does automatically:
+     1. Renames the public template remote from `origin` → `upstream` (so you can still pull future template updates).
+     2. Creates **your own PRIVATE GitHub repository** (`private: true`) using your `gh` CLI / `GITHUB_TOKEN` / Keychain credentials.
+     3. Copies `.hybridsync.example` → `.hybridsync` and initializes `Antigravity_Checkpoints/<your-repo>/{latest,_snapshots}` on **your own Google Drive** *(requires the Antigravity `gdrive` plugin; if not signed in yet, GitHub Private setup still succeeds and you can run `git_checkpoint.sh init-drive .` later)*.
+5. **Runtime Tools & Plugins (Optional, for Document/Slide Recipes)**:
    - **Presentation Platform (Canva-First)**: Enable the `canva` MCP plugin and optional `@canva/cli` (Node.js) for live deck delivery, `canva_manifest.json` binding, and preview-gated Mode 3 edits.
+   - **Hybrid Backup**: Enable and sign in to the `gdrive` plugin for automatic large-file Time Capsule checkpoints.
    - Python (`uv`, `python-pptx`, `pymupdf`, `python-docx`, `pillow`, `matplotlib`)
    - Node.js (`pptxgenjs`) and LibreOffice (`soffice`) for slide rendering/audits
 
@@ -33,14 +43,19 @@
 ## 2. Prompt to Activate Atlas in Any AI Assistant
 Open this folder in your AI IDE and paste:
 ```text
-Read @AGENTS.md and @projects-summary.md.
+Read @AGENTS.md, @BOOTSTRAP.md, and @projects-summary.md.
 You are now operating as Atlas (@atlas), the Tier 1 Master Coordinator for this workspace.
-Classify every request as Tier A (Quick Task) or Tier B (6-Pillar Full Project), enforce Tier 3 Quality Gates (Agents 11 & 12) as isolated subagents for major deliverables, and display the compact Execution Trace badge at the top of completed tasks.
+First, check if `origin` still points to `atlas-orchestrator-template` or if `.hybridsync` is not yet configured; if so, help me run `bash scripts/setup_private.sh` to create my own PRIVATE GitHub repository and personal Google Drive Hybrid Checkpoint.
+Then classify every request as Tier A (Quick Task) or Tier B (6-Pillar Full Project), enforce Tier 3 Quality Gates (Agents 11 & 12) as isolated subagents for major deliverables, and display the compact Execution Trace badge at the top of completed tasks.
 ```
 
 ---
 
-## 3. Keeping Your OS Portable (Disaster Recovery)
+## 3. Keeping Your OS Portable (Hybrid Time Capsule & Disaster Recovery)
 - **One Project = One Folder (`projects/<Name>/`)**: Keep `PROJECT.md`, `SOT.md`, `ROADMAP.md`, and `project_diary.md` inside each project so any new AI session can restore 100% context in seconds.
-- **Ignore Heavy Binaries**: `.gitignore` already excludes `*.pdf` and `*.docx` by default; keep generated binaries rebuildable from Markdown/code/JSON.
-- **Checkpoint Often**: Run `@atlas checkpoint` (or `git add -A && git commit && git push`) after major milestones.
+- **Hybrid Git + Google Drive Checkpoints**:
+  - Code, Markdown, and `.hybrid-manifest.json` live in your **private GitHub repo**.
+  - Large deliverables (`.pdf`, `.docx`, `.pptx`, `.xlsx`, `.mp4`, `.mov`, `.m4a`, and `outputs/` images) are synced automatically to **your Google Drive** (`Antigravity_Checkpoints/<repo>/{latest,_snapshots}`).
+- **Checkpoint Often**: Ask `@atlas checkpoint` (or run `bash ~/.gemini/config/skills/git-checkpoint/scripts/git_checkpoint.sh save . "checkpoint: update"`).
+- **Safe Time Travel Rollback**: Run `git_checkpoint.sh rollback . <commit_hash>` to restore both Git code/Markdown AND the exact matching Google Drive binary snapshots without destroying commit history.
+- **New Machine Restore**: Clone your private repo, then run `git_checkpoint.sh restore .` to download all large deliverables from Google Drive automatically.
