@@ -29,6 +29,7 @@
 * **Adaptive 2-Tier Governance:** Quick Tasks run in one turn with zero file clutter; Full Projects create 6 structured pillars in `projects/[Project_Name]/` (`PROJECT.md`, `AGENTS.md`, `SOT.md`, `ROADMAP.md`, `UX.md`, `project_diary.md` + `NotebookLM_Bundle/`).
 * **Single-Writer Memory Rule:** Only `Agent 08` writes to persistent long-term memory (`USER.md` / `MEMORY.md`), preventing race conditions when multiple agents run in parallel.
 * **Independent Tier 3 QA Gates & Plan/Execute Hard Lock:** `Agent 11` checks citations & statistical logic; `Agent 12` enforces PDF/visual integrity, code quality, and Banned AI Lexicon removal. Even after planning mode, the execution model stays Coordinator (`01`) and dispatches owning Specialists + isolated QA Gates instead of authoring major deliverables inline.
+* **Interactive Atlas Slide Studio Plugin (`plugins/atlas-studio/`):** Bundled Antigravity side-pane MCP App with 0-token multi-textbook scout, Step 1 Overview Content Map (4 flexible depths + SANRA/CASP/NIH appraisal), Step 2 live 16:9 native `.pptx` co-design & layout recommender, persistent Undo/Redo, and Active Taste Memory stored cleanly in `projects/Atlas_Studio/` (survives upstream plugin updates).
 * **Canva-First Slide Delivery:** Decks route through source-grounded `Agent 02` → PDF-firewalled `Agent 03` → Gates `11`/`12` → **Canva** (`canva_manifest.json` + preview-gated live edits before commit).
 * **Compact Execution Trace (`🧭 Trace:`):** Work responses open with a single-line pipeline badge (including Tier 3 QA Gate status) in Chat UI only—with zero mid-turn tool spam and skipped on casual Q&A.
 * **Optional Skill Vault Wiring:** Keep custom skills in your own separate/private GitHub repository and optionally set `SKILL_VAULT_BASE` in [`index.html`](index.html) to turn agent skill chips into direct links.
@@ -40,7 +41,9 @@
 
 * [`AGENTS.md`](AGENTS.md) — Complete system prompt & routing specification
 * [`BOOTSTRAP.md`](BOOTSTRAP.md) — First-run setup guide & AI onboarding prompt (Private GitHub + Google Drive Hybrid Checkpoint)
-* [`scripts/setup_private.sh`](scripts/setup_private.sh) — Automated setup script creating your own **Private** GitHub repo & personal Google Drive Time Capsule
+* [`scripts/setup_private.sh`](scripts/setup_private.sh) — Automated setup script creating your own **Private** GitHub repo, personal Google Drive Time Capsule, and installing Atlas Slide Studio
+* [`scripts/install_atlas_studio.sh`](scripts/install_atlas_studio.sh) — 1-command installer/upgrader for the bundled Atlas Slide Studio Antigravity plugin (preserves your decks & Taste Memory)
+* [`plugins/atlas-studio/`](plugins/atlas-studio/) — Sanitized source code for the interactive Atlas Slide Studio side-pane MCP App
 * [`.hybridsync.example`](.hybridsync.example) — Template allowlist config for Hybrid Google Drive binary checkpoints
 * [`README.md`](README.md) — Human-friendly guide & prompt cheat sheet
 * [`projects-summary.md`](projects-summary.md) — Central index of active Full Projects

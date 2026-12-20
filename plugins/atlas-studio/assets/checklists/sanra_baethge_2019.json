@@ -1,0 +1,65 @@
+{
+  "id": "sanra_baethge_2019",
+  "name": "SANRA — Scale for the Assessment of Narrative Review Articles",
+  "citation": "Baethge C, Goldbeck-Wood S, Mertens S. SANRA—a scale for the quality assessment of narrative review articles. Research Integrity and Peer Review. 2019;4:5.",
+  "sourcePdf": "SANRA_Baethge_2019_Official.pdf",
+  "maxScore": 12,
+  "items": [
+    {
+      "number": 1,
+      "title": "Justification of the article's importance for the readership",
+      "anchors": {
+        "0": "The importance is not justified.",
+        "1": "The importance is alluded to, but not explicitly justified.",
+        "2": "The importance is explicitly justified."
+      }
+    },
+    {
+      "number": 2,
+      "title": "Statement of concrete aims or formulation of questions",
+      "anchors": {
+        "0": "No aims or questions are formulated.",
+        "1": "Aims are formulated generally but not concretely or in terms of clear questions.",
+        "2": "One or more concrete aims or questions are formulated."
+      }
+    },
+    {
+      "number": 3,
+      "title": "Description of the literature search",
+      "anchors": {
+        "0": "The search strategy is not presented.",
+        "1": "The literature search is described briefly.",
+        "2": "The literature search is described in detail, including search terms and inclusion criteria."
+      }
+    },
+    {
+      "number": 4,
+      "title": "Referencing",
+      "anchors": {
+        "0": "Key statements are not supported by references.",
+        "1": "The referencing of key statements is inconsistent.",
+        "2": "Key statements are supported by references."
+      }
+    },
+    {
+      "number": 5,
+      "title": "Scientific reasoning",
+      "note": "e.g., incorporation of appropriate evidence, such as RCTs in clinical medicine",
+      "anchors": {
+        "0": "The article's point is not based on appropriate arguments.",
+        "1": "Appropriate evidence is introduced selectively.",
+        "2": "Appropriate evidence is generally present."
+      }
+    },
+    {
+      "number": 6,
+      "title": "Appropriate presentation of data",
+      "note": "e.g., absolute vs relative risk; effect sizes without confidence intervals",
+      "anchors": {
+        "0": "Data are presented inadequately.",
+        "1": "Data are often not presented in the most appropriate way.",
+        "2": "Relevant outcome data are generally presented appropriately."
+      }
+    }
+  ]
+}

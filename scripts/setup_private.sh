@@ -23,3 +23,16 @@ if [ ! -f "$SKILL_SCRIPT" ]; then
 fi
 
 bash "$SKILL_SCRIPT" setup-private "$REPO_ROOT" "$REPO_NAME"
+
+# Optional auto-install of bundled Atlas Slide Studio Antigravity plugin
+STUDIO_INSTALLER="$REPO_ROOT/scripts/install_atlas_studio.sh"
+if [ -f "$STUDIO_INSTALLER" ]; then
+  echo ""
+  echo "🎨 Setting up Atlas Slide Studio plugin (code -> ~/.gemini/config/plugins/atlas-studio, user decks -> projects/Atlas_Studio)..."
+  if bash "$STUDIO_INSTALLER"; then
+    echo "✅ Atlas Slide Studio is installed and ready! Reload Antigravity once to activate the side pane."
+  else
+    echo "⚠️  Atlas Slide Studio auto-install was skipped (e.g. Node.js/Python missing). Install prerequisites and run:"
+    echo "    bash scripts/install_atlas_studio.sh"
+  fi
+fi

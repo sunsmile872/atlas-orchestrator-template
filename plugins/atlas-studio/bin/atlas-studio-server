@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Ensure Homebrew, user-local Node, and standard paths are available under GUI hosts
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
+
+PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export ATLAS_STUDIO_ROOT="${ATLAS_STUDIO_ROOT:-$PLUGIN_ROOT}"
+export ATLAS_STUDIO_UI_HTML="${ATLAS_STUDIO_UI_HTML:-$PLUGIN_ROOT/dist/slide-studio.html}"
+
+# Keep user decks & Taste Memory cleanly separated from plugin code (survives upstream updates!)
+if [[ -z "${ATLAS_STUDIO_DATA_DIR:-}" ]]; then
+  if [[ -f "$PLUGIN_ROOT/.data_dir" ]]; then
+    ATLAS_STUDIO_DATA_DIR="$(head -n 1 "$PLUGIN_ROOT/.data_dir" | tr -d '\r\n')"
+  else
+    ATLAS_STUDIO_DATA_DIR="$HOME/Atlas_Studio_Data"
+  fi
+  export ATLAS_STUDIO_DATA_DIR
+fi
+
+exec node "$PLUGIN_ROOT/dist/server.mjs" "$@"
