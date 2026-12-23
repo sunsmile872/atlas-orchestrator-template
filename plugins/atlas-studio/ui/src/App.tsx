@@ -139,8 +139,9 @@ export default function App() {
   const [showScriptCommentBox, setShowScriptCommentBox] = useState(false);
   const [draftScriptComment, setDraftScriptComment] = useState("");
 
-  // Step 3 full in-preview slide editor toggle
+  // Step 3 full in-preview slide editor toggle & collapsible crop nudger
   const [showInlineSlideEditor, setShowInlineSlideEditor] = useState(false);
+  const [showCropNudger, setShowCropNudger] = useState(false);
 
   // Full Presenter Script Studio fields (Step 3)
   const [scriptDuration, setScriptDuration] = useState(45);
@@ -285,16 +286,20 @@ export default function App() {
   const currentSlide: SlideSpec | null = slides[slideIdx - 1] || null;
   const timelines = useMemo(() => computeSlideTimelines(slides), [slides]);
 
-  // Fetch rendered slide PNG when on Step 3
+  // Fetch rendered slide PNG when on Step 3 (resolved by stable slideId first!)
   useEffect(() => {
     if (!connected || !activeProject) return;
-    if (activeProject.renderCount < slideIdx) {
+    if (activeProject.renderCount === 0 && !currentSlide?.id) {
       setSlideImgUri(null);
       return;
     }
     let cancelled = false;
     setSlideImgLoading(true);
-    callTool("app_get_slide_image", { projectPath: activeProject.projectPath, slideIndex: slideIdx })
+    callTool("app_get_slide_image", {
+      projectPath: activeProject.projectPath,
+      slideIndex: slideIdx,
+      slideId: currentSlide?.id,
+    })
       .then((res: any) => {
         if (!cancelled) {
           setSlideImgUri(res?.ok ? res.dataUri : null);
@@ -310,7 +315,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [connected, activeProject?.projectPath, activeProject?.renderCount, slideIdx, renderBust, callTool]);
+  }, [connected, activeProject?.projectPath, activeProject?.renderCount, slideIdx, currentSlide?.id, renderBust, callTool]);
 
   // Sync per-slide script & visual brief fields
   useEffect(() => {
@@ -833,6 +838,25 @@ export default function App() {
     }
   };
 
+  const handleNudgeCrop = async (deltas: { top?: number; bottom?: number; left?: number; right?: number }) => {
+    if (!activeProject || !currentSlide?.image) return;
+    setBusyMsg("กำลังปรับขอบตัดภาพและพรีวิวหน้านี้ใหม่ (~1.5 วิ)...");
+    try {
+      const res: any = await callTool("app_nudge_asset_crop", {
+        projectPath: activeProject.projectPath,
+        filename: currentSlide.image,
+        ...deltas,
+        slideIndex: slideIdx,
+      });
+      if (res?.activeProject) setActiveProject(res.activeProject);
+      if (res?.dataUri) setSlideImgUri(res.dataUri);
+      setRenderBust((b) => b + 1);
+      setBanner(res?.ok ? `ปรับขอบภาพ ${currentSlide.image} เรียบร้อยแล้ว` : `ปรับขอบภาพไม่สำเร็จ: ${res?.error || ""}`);
+    } finally {
+      setBusyMsg(null);
+    }
+  };
+
   const handleExtractPdf = async (pdfPath: string) => {
     if (!activeProject) return;
     setBusyMsg("กำลังสกัดรูปภาพจริงจาก PDF (กรองโลโก้เล็กๆ อัตโนมัติ)...");
@@ -1182,6 +1206,15 @@ export default function App() {
   );
   const hygiene = activeProject?.hygieneReport;
   const currentSlideIssues = hygiene?.bySlide?.[slideIdx] || [];
+  const currentSlideLayoutWarnings = (activeProject?.layoutWarnings || []).filter(
+    (w) => (currentSlide?.id && w.slideId === currentSlide.id) || w.slideIndex === slideIdx
+  );
+  const matchingOrphanAssets =
+    currentSlide && !currentSlide.image && (currentSlide.visual_source || "none") !== "none"
+      ? (activeProject?.orphanAssets || []).filter(
+          (o) => !o.suggestedSlideId || o.suggestedSlideId === currentSlide.id || o.suggestedSlideIndex === slideIdx
+        )
+      : [];
 
   const handleQuickUpdateModeOrAppraisal = async (patch: { mode?: "topic" | "jc" | "pitch"; appraisalTool?: AppraisalToolType }) => {
     if (!activeProject?.deckSpec || activeProject.deckSpec.readonlyMirror) return;
@@ -1336,9 +1369,10 @@ export default function App() {
       slideDirectives,
       `Instructions:`,
       `1. Read get_slide_taste_memory (mirroring any Authentic Spoken Voice Samples!).`,
-      `2. Honor every slide's chosen visual_source: crop textbook PDF figures for 'textbook', invoke built-in image-generator (Nano Banana 2D text-free on white) for 'nanobanana' slides missing an image, and search Wikimedia/PMC open-access images for 'internet' slides.`,
-      `3. Author verbatim textbook-grounded slide content + full Presenter Script Suite (duration_sec, speaker_notes in ${setupLang.toUpperCase()}, qa_trap with exact citations, smooth transition) obeying Atlas Anti-Slop SSOT (0 Must-Fix violations).`,
-      `4. Set workflow.currentStep = 3, run save_deck_spec_and_build, and call open_slide_studio(projectPath="${activeProject.projectPath}", step=3).`,
+      `2. Honor every slide's chosen visual_source: crop textbook PDF figures/tables at 300 DPI via engine/asset_tools.py extract-region (inspecting every cropped PNG via read_file to confirm zero clipped rows/headers!), invoke built-in image-generator (Nano Banana 2D text-free on white) for 'nanobanana' slides missing an image, and search Wikimedia/PMC open-access images for 'internet' slides.`,
+      `3. Mandatory Figure/Table-to-Bullet 1:1 Parity Gate: for every slide with a cropped textbook Figure or Table, verify every bullet, callout, threshold, and grading tier (e.g., Possible vs. Probable, Mandatory vs. Optional) matches the image AND verbatim PDF text 1:1.`,
+      `4. Author verbatim textbook-grounded slide content + full Presenter Script Suite (duration_sec, speaker_notes in ${setupLang.toUpperCase()}, qa_trap with exact citations, smooth transition) obeying Atlas Anti-Slop SSOT (0 Must-Fix violations).`,
+      `5. Set workflow.currentStep = 3, run save_deck_spec_and_build (verifying 0 must-fix, 0 overflow_risk layout warnings, and 0 unlinked assets), and call open_slide_studio(projectPath="${activeProject.projectPath}", step=3).`,
     ].join("\n");
     await sendToAgent(prompt, "ส่งแผน Co-Design ทั้งเด็คให้ Agent สร้างภาพ + แต่งเนื้อหา + บทพูดแล้ว!");
   };
@@ -1400,7 +1434,7 @@ export default function App() {
 
   const handleRunFinalQA = async () => {
     if (!activeProject) return;
-    const prompt = `[Atlas Slide Studio v3 — Step 4 Final QA Audit (Gate 11 + Gate 12 + Atlas Anti-Slop)]\nProject: ${activeProject.projectPath}\nPPTX: ${activeProject.pptxPath || "(build first)"}\nNotes MD: ${activeProject.notesMdPath || "(build first)"}\nHygiene Summary: ${hygiene?.summary.mustFixCount ?? 0} must-fix, ${hygiene?.summary.stylePolishCount ?? 0} style-polish.\nPlease dispatch isolated [Sub·Pro] Agent 11 (1:1 PDF verbatim, citations, study-design fidelity & script hygiene) and [Sub·Inherit] Agent 12 (rendered PNG visual bounds, readability & anti-AI-slop audit), store scores into workflow.qaStatus, and refresh Slide Studio at Step 4.`;
+    const prompt = `[Atlas Slide Studio v3 — Step 4 Final QA Audit (Gate 11 + Gate 12 + Atlas Anti-Slop)]\nProject: ${activeProject.projectPath}\nPPTX: ${activeProject.pptxPath || "(build first)"}\nNotes MD: ${activeProject.notesMdPath || "(build first)"}\nHygiene Summary: ${hygiene?.summary.mustFixCount ?? 0} must-fix, ${hygiene?.summary.stylePolishCount ?? 0} style-polish.\nPlease dispatch isolated [Sub·Pro] Agent 11 (1:1 PDF verbatim, Figure/Table-to-Bullet parity check, citations, study-design fidelity & script hygiene) and [Sub·Inherit] Agent 12 (rendered PNG visual bounds, crop completeness, readability & anti-AI-slop audit), store scores into workflow.qaStatus, and refresh Slide Studio at Step 4.`;
     await sendToAgent(prompt, "ส่งคำสั่ง Run Final QA Audit (Gate 11 + 12) เข้าแชทแล้ว!");
   };
 
@@ -2444,6 +2478,22 @@ export default function App() {
                 </>
               )}
 
+              {/* 1-Click Orphan Asset Linker (only shown when current slide has no image yet!) */}
+              {matchingOrphanAssets.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", padding: "6px 8px", borderRadius: 6, background: "rgba(45,90,76,0.07)", border: "1px solid rgba(45,90,76,0.22)", marginTop: 6 }}>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: "#2d5a4c" }}>พบภาพที่ยังไม่ได้เชื่อมในโปรเจกต์:</span>
+                  {matchingOrphanAssets.slice(0, 3).map((oa) => (
+                    <button
+                      key={oa.path}
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleSaveSingleSlide({ ...currentSlide, image: oa.filename }, false)}
+                    >
+                      🔗 เชื่อม {oa.filename}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {activeProject.assets.length > 0 && (currentSlide.visual_source || "none") !== "none" && (
                 <div className="asset-grid">
                   {activeProject.assets.map((asset) => (
@@ -2557,11 +2607,25 @@ export default function App() {
                   ) : (
                     <span className="hygiene-pill hygiene-bad">🔴 {currentSlideIssues.length} คำต้องเช็ก</span>
                   )}
+                  {currentSlideLayoutWarnings.length > 0 && (
+                    <span
+                      className="hygiene-pill hygiene-bad"
+                      style={{ background: "rgba(217,119,6,0.14)", color: "#b45309", borderColor: "rgba(217,119,6,0.35)" }}
+                      title={currentSlideLayoutWarnings.map((w) => w.message).join(" | ")}
+                    >
+                      ⚠️ Layout Fit ({currentSlideLayoutWarnings.length})
+                    </span>
+                  )}
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
                   <button className="btn btn-sm" onClick={() => setFbModal({ polarity: "like", target: "slide" })}><ThumbsUp size={12} /> ชอบ</button>
                   <button className="btn btn-sm" onClick={() => setFbModal({ polarity: "dislike", target: "slide" })}><ThumbsDown size={12} /> ไม่ชอบ</button>
+                  {!activeProject.deckSpec?.readonlyMirror && currentSlide?.image && (
+                    <button className={`btn btn-sm ${showCropNudger ? "btn-primary" : ""}`} onClick={() => setShowCropNudger((v) => !v)}>
+                      ✂️ ปรับขอบ
+                    </button>
+                  )}
                   {!activeProject.deckSpec?.readonlyMirror && (
                     <button className={`btn btn-sm ${showInlineSlideEditor ? "btn-primary" : ""}`} onClick={() => setShowInlineSlideEditor((v) => !v)}>
                       {showInlineSlideEditor ? "ปิดตัวแก้สไลด์" : "✏️ แก้สไลด์หน้านี้ตรงๆ"}
@@ -2569,6 +2633,18 @@ export default function App() {
                   )}
                 </div>
               </div>
+
+              {showCropNudger && currentSlide?.image && !activeProject.deckSpec?.readonlyMirror && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", padding: "6px 10px", background: "var(--surface-2, #f4f6f5)", borderBottom: "1px solid var(--border)", fontSize: 11 }}>
+                  <strong>✂️ ขยับขอบภาพ ({currentSlide.image}):</strong>
+                  <button className="btn btn-sm" disabled={Boolean(busyMsg)} onClick={() => handleNudgeCrop({ top: 15 })}>บน +15</button>
+                  <button className="btn btn-sm" disabled={Boolean(busyMsg)} onClick={() => handleNudgeCrop({ top: -15 })}>บน −15</button>
+                  <button className="btn btn-sm" disabled={Boolean(busyMsg)} onClick={() => handleNudgeCrop({ bottom: 15 })}>ล่าง +15</button>
+                  <button className="btn btn-sm" disabled={Boolean(busyMsg)} onClick={() => handleNudgeCrop({ bottom: -15 })}>ล่าง −15</button>
+                  <button className="btn btn-sm" disabled={Boolean(busyMsg)} onClick={() => handleNudgeCrop({ left: 15 })}>ซ้าย +15</button>
+                  <button className="btn btn-sm" disabled={Boolean(busyMsg)} onClick={() => handleNudgeCrop({ right: 15 })}>ขวา +15</button>
+                </div>
+              )}
 
               <div className="stage-canvas-wrap" onClick={handleStageClick} title="คลิกตรงไหนก็ได้บนภาพสไลด์เพื่อปักหมุดคอมเมนต์">
                 {slideImgLoading ? (

@@ -37,6 +37,22 @@ export interface AssetItem {
   path: string;
   source: "studio" | "extracted";
   sizeBytes: number;
+  hasPdfCropMeta?: boolean;
+}
+
+export interface LayoutWarning {
+  slideIndex: number;
+  slideId: string;
+  element: string;
+  severity: "auto_shrunk" | "overflow_risk";
+  message: string;
+}
+
+export interface OrphanAssetItem {
+  filename: string;
+  path: string;
+  suggestedSlideId?: string;
+  suggestedSlideIndex?: number;
 }
 
 export interface HistorySnapshot {
@@ -109,6 +125,70 @@ export class WorkspaceManager {
     return results;
   }
 
+  private safeSlideId(rawId: unknown, fallbackIdx: number): string {
+    const cleaned = String(rawId || "")
+      .replace(/[^a-zA-Z0-9_-]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    return cleaned || `idx_${String(fallbackIdx).padStart(2, "0")}`;
+  }
+
+  private loadBuildManifest(projectDir: string): any | null {
+    const p = path.join(projectDir, ".studio", "build_manifest.json");
+    if (!fs.existsSync(p)) return null;
+    try {
+      return JSON.parse(fs.readFileSync(p, "utf-8"));
+    } catch {
+      return null;
+    }
+  }
+
+  private loadCropMeta(projectDir: string): Record<string, any> {
+    const p = path.join(projectDir, ".studio", "assets", ".crop_meta.json");
+    if (!fs.existsSync(p)) return {};
+    try {
+      const parsed = JSON.parse(fs.readFileSync(p, "utf-8"));
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  resolveLatestPptx(projectDir: string, deckSpec?: any): string | null {
+    const outDir = path.join(projectDir, ".studio", "output");
+    const manifest = this.loadBuildManifest(projectDir);
+    if (manifest?.pptxFilename) {
+      const candidate = path.join(outDir, String(manifest.pptxFilename));
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    if (deckSpec?.workflow?.lastBuiltPptx) {
+      const candidate = path.join(outDir, String(deckSpec.workflow.lastBuiltPptx));
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    if (fs.existsSync(outDir)) {
+      const pptxs = fs
+        .readdirSync(outDir)
+        .filter((f) => f.endsWith(".pptx") && !f.startsWith("~"))
+        .map((f) => {
+          const full = path.join(outDir, f);
+          return { full, mtime: fs.statSync(full).mtimeMs };
+        })
+        .sort((a, b) => b.mtime - a.mtime);
+      if (pptxs.length > 0) return pptxs[0].full;
+    }
+    if (fs.existsSync(projectDir)) {
+      const top = fs
+        .readdirSync(projectDir)
+        .filter((f) => f.endsWith(".pptx") && !f.startsWith("~"))
+        .map((f) => {
+          const full = path.join(projectDir, f);
+          return { full, mtime: fs.statSync(full).mtimeMs };
+        })
+        .sort((a, b) => b.mtime - a.mtime);
+      if (top.length > 0) return top[0].full;
+    }
+    return null;
+  }
+
   inspectProject(folderName: string, dir: string, group: "studio_deck" | "legacy_mirror"): ProjectSummary {
     const specPath = path.join(dir, ".studio", "deck_spec.json");
     const comments = this.loadComments(dir);
@@ -118,8 +198,7 @@ export class WorkspaceManager {
     if (fs.existsSync(specPath)) {
       try {
         const spec = JSON.parse(fs.readFileSync(specPath, "utf-8"));
-        const outDir = path.join(dir, ".studio", "output");
-        const pptx = fs.existsSync(outDir) ? fs.readdirSync(outDir).find((f) => f.endsWith(".pptx")) : undefined;
+        const latestPptx = this.resolveLatestPptx(dir, spec);
         const rawTitle = typeof spec.title === "string" && spec.title.trim() ? spec.title.trim() : folderName;
         const cleanTitle = rawTitle.length > 40 ? rawTitle.slice(0, 39) + "…" : rawTitle;
         return {
@@ -131,8 +210,8 @@ export class WorkspaceManager {
           mode: "studio",
           slideCount: Array.isArray(spec.slides) ? spec.slides.length : 0,
           pendingComments,
-          hasPptx: Boolean(pptx),
-          pptxPath: pptx ? path.join(outDir, pptx) : undefined,
+          hasPptx: Boolean(latestPptx),
+          pptxPath: latestPptx || undefined,
         };
       } catch {
         // fall through
@@ -141,7 +220,7 @@ export class WorkspaceManager {
 
     const legacyRenderDir = this.findRenderDir(dir);
     const legacyPngs = legacyRenderDir ? this.listSlidePngs(legacyRenderDir) : [];
-    const topPptx = fs.existsSync(dir) ? fs.readdirSync(dir).find((f) => f.endsWith(".pptx")) : undefined;
+    const topPptx = this.resolveLatestPptx(dir);
 
     return {
       name: folderName,
@@ -153,7 +232,7 @@ export class WorkspaceManager {
       slideCount: legacyPngs.length,
       pendingComments,
       hasPptx: Boolean(topPptx),
-      pptxPath: topPptx ? path.join(dir, topPptx) : undefined,
+      pptxPath: topPptx || undefined,
     };
   }
 
@@ -455,6 +534,7 @@ export class WorkspaceManager {
       };
     }
 
+    const cropMeta = this.loadCropMeta(projectDir);
     const assets: AssetItem[] = [];
     for (const [sub, src] of [
       [path.join(projectDir, ".studio", "assets"), "studio"],
@@ -462,10 +542,17 @@ export class WorkspaceManager {
     ] as const) {
       if (fs.existsSync(sub)) {
         for (const f of fs.readdirSync(sub)) {
-          if (!/\.(png|jpg|jpeg|webp)$/i.test(f)) continue;
+          if (f.startsWith(".") || !/\.(png|jpg|jpeg|webp)$/i.test(f)) continue;
           const full = path.join(sub, f);
           const stat = fs.statSync(full);
-          assets.push({ filename: f, path: full, source: src, sizeBytes: stat.size });
+          if (!stat.isFile()) continue;
+          assets.push({
+            filename: f,
+            path: full,
+            source: src,
+            sizeBytes: stat.size,
+            hasPdfCropMeta: src === "studio" && Boolean(cropMeta[f]?.sourcePdf),
+          });
         }
       }
     }
@@ -485,9 +572,7 @@ export class WorkspaceManager {
     }
 
     const outDir = path.join(projectDir, ".studio", "output");
-    const studioPptx = fs.existsSync(outDir) ? fs.readdirSync(outDir).find((f) => f.endsWith(".pptx")) : undefined;
-    const legacyPptx = fs.readdirSync(projectDir).find((f) => f.endsWith(".pptx"));
-    const pptxPath = studioPptx ? path.join(outDir, studioPptx) : legacyPptx ? path.join(projectDir, legacyPptx) : null;
+    const pptxPath = this.resolveLatestPptx(projectDir, deckSpec);
 
     const studioNotesMd = path.join(outDir, "PRESENTER_NOTES_MASTER.md");
     const legacyNotesMd = path.join(projectDir, "PRESENTER_NOTES_MASTER.md");
@@ -514,6 +599,38 @@ export class WorkspaceManager {
     const deletable = this.isInsideDecksRoot(projectDir);
     const hygieneReport = deckSpec ? scanDeckHygiene(deckSpec) : null;
     const history = deckSpec && !deckSpec.readonlyMirror ? this.getHistorySummary(projectDir) : undefined;
+    const buildManifest = this.loadBuildManifest(projectDir);
+    const layoutWarnings: LayoutWarning[] = Array.isArray(buildManifest?.layoutWarnings) ? buildManifest.layoutWarnings : [];
+
+    // Detect unlinked assets in .studio/assets/ matching slides that still have image === null
+    const usedImages = new Set<string>();
+    const slidesArr: any[] = Array.isArray(deckSpec?.slides) ? deckSpec.slides : [];
+    for (const s of slidesArr) {
+      if (typeof s?.image === "string" && s.image.trim()) {
+        usedImages.add(path.basename(s.image.trim()));
+      }
+    }
+    const slidesNeedingImage = slidesArr
+      .map((s, idx) => ({ s, idx: idx + 1 }))
+      .filter(({ s }) => !s?.image && (s?.visual_source || "none") !== "none");
+
+    const orphanAssets: OrphanAssetItem[] = [];
+    if (slidesNeedingImage.length > 0) {
+      for (const a of assets) {
+        if (a.source !== "studio" || usedImages.has(a.filename)) continue;
+        const lower = a.filename.toLowerCase();
+        const match = slidesNeedingImage.find(({ s }) => {
+          const sid = String(s.id || "").toLowerCase();
+          return sid && (lower.startsWith(`${sid}_`) || lower.startsWith(`${sid}-`) || lower.startsWith(`${sid}.`));
+        });
+        orphanAssets.push({
+          filename: a.filename,
+          path: a.path,
+          suggestedSlideId: match?.s.id,
+          suggestedSlideIndex: match?.idx,
+        });
+      }
+    }
 
     return {
       projectPath: projectDir,
@@ -531,12 +648,48 @@ export class WorkspaceManager {
       notesMdPath,
       hygieneReport,
       history,
+      layoutWarnings,
+      orphanAssets,
+      lastBuiltAt: buildManifest?.builtAt || null,
     };
   }
 
-  getSlideImageDataUri(projectDir: string, slideIndex: number): { ok: boolean; dataUri?: string; filename?: string; error?: string } {
+  getSlideImageDataUri(
+    projectDir: string,
+    slideIndex: number,
+    slideId?: string
+  ): { ok: boolean; dataUri?: string; filename?: string; resolvedById?: boolean; error?: string } {
     const renderDir = this.findRenderDir(projectDir);
     if (!renderDir) return { ok: false, error: "No rendered slides yet — click Build Deck first." };
+
+    // 1. Prefer stable slideId-keyed render_<id>.png so drag/reorder NEVER shows stale PNGs!
+    let effectiveId = slideId;
+    if (!effectiveId) {
+      const specPath = path.join(projectDir, ".studio", "deck_spec.json");
+      if (fs.existsSync(specPath)) {
+        try {
+          const spec = JSON.parse(fs.readFileSync(specPath, "utf-8"));
+          effectiveId = spec?.slides?.[slideIndex - 1]?.id;
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (effectiveId) {
+      const sid = this.safeSlideId(effectiveId, slideIndex);
+      const idPath = path.join(renderDir, `render_${sid}.png`);
+      if (fs.existsSync(idPath)) {
+        const buf = fs.readFileSync(idPath);
+        return {
+          ok: true,
+          filename: path.basename(idPath),
+          resolvedById: true,
+          dataUri: `data:image/png;base64,${buf.toString("base64")}`,
+        };
+      }
+    }
+
+    // 2. Fallback to positional slide_XX.png (legacy decks or pre-v3.2 renders)
     const pngs = this.listSlidePngs(renderDir);
     const file = pngs[slideIndex - 1];
     if (!file || !fs.existsSync(file)) {
@@ -546,6 +699,7 @@ export class WorkspaceManager {
     return {
       ok: true,
       filename: path.basename(file),
+      resolvedById: false,
       dataUri: `data:image/png;base64,${buf.toString("base64")}`,
     };
   }
@@ -903,6 +1057,33 @@ export class WorkspaceManager {
       "--out",
       outDocx,
     ]);
+    return JSON.parse(stdout.trim());
+  }
+
+  async nudgeAssetCrop(
+    projectDir: string,
+    filename: string,
+    deltas: { top?: number; bottom?: number; left?: number; right?: number }
+  ): Promise<any> {
+    const safeName = path.basename(filename);
+    const assetPath = path.join(projectDir, ".studio", "assets", safeName);
+    if (!fs.existsSync(assetPath)) {
+      return { ok: false, error: `Asset not found: ${safeName}` };
+    }
+    const { stdout } = await execFileAsync("python3", [
+      this.assetScript,
+      "nudge-crop",
+      "--asset",
+      assetPath,
+      "--top",
+      String(deltas.top || 0),
+      "--bottom",
+      String(deltas.bottom || 0),
+      "--left",
+      String(deltas.left || 0),
+      "--right",
+      String(deltas.right || 0),
+    ], { maxBuffer: 10 * 1024 * 1024 });
     return JSON.parse(stdout.trim());
   }
 

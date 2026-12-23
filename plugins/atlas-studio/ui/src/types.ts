@@ -90,6 +90,22 @@ export interface AssetItem {
   path: string;
   source: "studio" | "extracted";
   sizeBytes: number;
+  hasPdfCropMeta?: boolean;
+}
+
+export interface LayoutWarning {
+  slideIndex: number;
+  slideId: string;
+  element: string;
+  severity: "auto_shrunk" | "overflow_risk";
+  message: string;
+}
+
+export interface OrphanAssetItem {
+  filename: string;
+  path: string;
+  suggestedSlideId?: string;
+  suggestedSlideIndex?: number;
 }
 
 export interface StatOption {
@@ -225,6 +241,9 @@ export interface LoadedProject {
   notesMdPath?: string | null;
   hygieneReport?: HygieneReport | null;
   history?: HistorySummary;
+  layoutWarnings?: LayoutWarning[];
+  orphanAssets?: OrphanAssetItem[];
+  lastBuiltAt?: string | null;
 }
 
 export interface TasteRule {

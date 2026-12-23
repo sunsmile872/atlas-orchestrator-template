@@ -13,11 +13,12 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import fitz  # PyMuPDF
-from PIL import Image
+from PIL import Image, ImageDraw
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
@@ -544,6 +545,42 @@ def resolve_asset_path(image_ref: Optional[str], project_dir: Path) -> Optional[
     return None
 
 
+def blend_exterior_white(img_path: Path, canvas_hex: str) -> Path:
+    """
+    Non-destructively paper-blends white-background Nano Banana 2D illustrations
+    onto the slide's canvas tone (e.g. #F9FAF8 warm editorial paper) via smooth
+    channel multiplication so pure white maps 1:1 to canvas_hex with zero hard
+    threshold halos around soft airbrush glows or anti-aliased strokes.
+    """
+    try:
+        cache_dir = img_path.parent / ".blended"
+        cache_dir.mkdir(exist_ok=True)
+        out_path = cache_dir / f"{img_path.stem}_{canvas_hex.lstrip('#').lower()}_v2.png"
+        if out_path.exists() and out_path.stat().st_mtime >= img_path.stat().st_mtime:
+            return out_path
+        with Image.open(img_path) as raw:
+            im = raw.convert("RGB")
+        w, h = im.size
+        if w < 8 or h < 8:
+            return img_path
+        corners = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]
+        if not all(
+            im.getpixel(pt)[0] >= 245 and im.getpixel(pt)[1] >= 245 and im.getpixel(pt)[2] >= 245
+            for pt in corners
+        ):
+            return img_path
+        cr, cg, cb = hex_to_rgb(canvas_hex)
+        # Smooth paper-multiply LUT: 255 -> exact canvas RGB, zero halo on soft glows
+        r_lut = [round(v * cr / 255.0) for v in range(256)]
+        g_lut = [round(v * cg / 255.0) for v in range(256)]
+        b_lut = [round(v * cb / 255.0) for v in range(256)]
+        blended = im.point(r_lut + g_lut + b_lut)
+        blended.save(out_path, "PNG")
+        return out_path
+    except Exception:
+        return img_path
+
+
 def place_fitted_image(
     slide,
     img_path: Optional[Path],
@@ -554,6 +591,7 @@ def place_fitted_image(
     theme: Dict[str, str],
     placeholder_label: str = "Visual / Figure Slot — Drop textbook crop or NotebookLM image here",
     caption: Optional[str] = None,
+    blend_white: bool = False,
 ) -> Tuple[float, float, float, float]:
     """
     Fits an image proportionally inside (box_x, box_y, box_w, box_h) without distortion.
@@ -561,7 +599,8 @@ def place_fitted_image(
     """
     avail_h = box_h - (0.34 if caption else 0.0)
     if img_path and img_path.exists():
-        with Image.open(img_path) as im:
+        use_path = blend_exterior_white(img_path, theme["canvas"]) if blend_white else img_path
+        with Image.open(use_path) as im:
             iw, ih = im.size
         img_ratio = iw / max(ih, 1)
         box_ratio = box_w / max(avail_h, 0.1)
@@ -573,7 +612,7 @@ def place_fitted_image(
             pw = avail_h * img_ratio
         px = box_x + (box_w - pw) / 2.0
         py = box_y + (avail_h - ph) / 2.0
-        slide.shapes.add_picture(str(img_path), Inches(px), Inches(py), Inches(pw), Inches(ph))
+        slide.shapes.add_picture(str(use_path), Inches(px), Inches(py), Inches(pw), Inches(ph))
         if caption:
             add_textbox(
                 slide,
@@ -632,6 +671,144 @@ def place_fitted_image(
 
 
 # ==============================================================================
+# LAYOUT FIT ESTIMATORS & WARNINGS (v3.2 — Bounded Auto-Fit & Overflow Guard)
+# ==============================================================================
+_LAYOUT_WARNINGS: List[Dict[str, Any]] = []
+
+
+def safe_slide_id(raw_id: Any, fallback_idx: int) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(raw_id or "")).strip("_")
+    return cleaned or f"idx_{fallback_idx:02d}"
+
+
+def _record_layout_warning(slide_idx: int, slide_id: str, element: str, severity: str, message: str) -> None:
+    _LAYOUT_WARNINGS.append({
+        "slideIndex": slide_idx,
+        "slideId": slide_id,
+        "element": element,
+        "severity": severity,  # "auto_shrunk" | "overflow_risk"
+        "message": message,
+    })
+
+
+def estimate_text_width_in(text: str, font_pt: float, bold: bool = False) -> float:
+    if not text:
+        return 0.0
+    units = 0.0
+    for ch in text:
+        code = ord(ch)
+        if 0x0E00 <= code <= 0x0E7F:
+            if code in (0x0E31, 0x0E34, 0x0E35, 0x0E36, 0x0E37, 0x0E38, 0x0E39, 0x0E3A, 0x0E47, 0x0E48, 0x0E49, 0x0E4A, 0x0E4B, 0x0E4C, 0x0E4D, 0x0E4E):
+                units += 0.0
+            else:
+                units += 0.56
+        elif ch == " ":
+            units += 0.30
+        elif ch in "ilI1.,|:;'!":
+            units += 0.28
+        elif ch in "MWmw@%":
+            units += 0.84
+        elif ch.isupper():
+            units += 0.66
+        else:
+            units += 0.53
+    if bold:
+        units *= 1.07
+    return (units * font_pt) / 72.0
+
+
+def estimate_wrapped_lines(text: str, box_w_in: float, font_pt: float, bold: bool = False) -> int:
+    if not text or not text.strip():
+        return 0
+    usable_w = max(0.35, box_w_in * 0.94)
+    total_lines = 0
+    for para in str(text).split("\n"):
+        if not para.strip():
+            total_lines += 1
+            continue
+        words = para.split(" ")
+        cur_w = 0.0
+        lines = 1
+        space_w = estimate_text_width_in(" ", font_pt, bold)
+        for w in words:
+            ww = estimate_text_width_in(w, font_pt, bold)
+            if cur_w == 0.0:
+                if ww > usable_w:
+                    lines += int(ww // usable_w)
+                    cur_w = ww % usable_w
+                else:
+                    cur_w = ww
+            elif cur_w + space_w + ww <= usable_w:
+                cur_w += space_w + ww
+            else:
+                lines += 1
+                if ww > usable_w:
+                    lines += int(ww // usable_w)
+                    cur_w = ww % usable_w
+                else:
+                    cur_w = ww
+        total_lines += lines
+    return max(1, total_lines)
+
+
+def fit_single_line_pill(text: str, pill_w_in: float, max_pt: float = 14.0, min_pt: float = 11.5) -> Tuple[float, bool]:
+    inner_w = max(0.8, pill_w_in - 0.32)
+    pt = max_pt
+    while pt >= min_pt - 1e-6:
+        if estimate_text_width_in(text, pt, bold=True) <= inner_w:
+            return (round(pt, 1), False)
+        pt -= 0.5
+    return (min_pt, True)
+
+
+def fit_callout_box(
+    title: str,
+    lines: List[str],
+    box_w_in: float,
+    box_h_in: float,
+) -> Tuple[float, float, float, bool, bool]:
+    inner_w = max(1.0, box_w_in - 0.34)
+    inner_h = max(0.6, box_h_in - 0.26)
+    tiers = [
+        (15.5, 13.0, 5.0),
+        (14.5, 12.0, 4.0),
+        (14.0, 11.5, 3.0),
+        (13.5, 11.0, 2.5),
+    ]
+    for idx, (t_pt, b_pt, sb_pt) in enumerate(tiers):
+        t_lines = estimate_wrapped_lines(title, inner_w, t_pt, bold=True)
+        h_in = (t_lines * t_pt * 1.22) / 72.0
+        for ln in lines:
+            txt = f"• {ln}" if not str(ln).startswith(("•", "-", "→")) else str(ln)
+            b_lines = estimate_wrapped_lines(txt, inner_w, b_pt, bold=False)
+            h_in += (sb_pt + b_lines * b_pt * 1.24) / 72.0
+        if h_in <= inner_h:
+            return (t_pt, b_pt, sb_pt, idx > 0, False)
+    return (13.5, 11.0, 2.5, True, True)
+
+
+def fit_pearl_box(
+    label: str,
+    text: str,
+    box_w_in: float,
+    box_h_in: float,
+    max_pt: float = 13.0,
+    min_pt: float = 11.0,
+) -> Tuple[float, bool, bool]:
+    inner_w = max(1.2, box_w_in - 0.32)
+    inner_h = max(0.45, box_h_in - 0.20)
+    combined = f"{label}  {text}"
+    pt = max_pt
+    while pt >= min_pt - 1e-6:
+        n_lines = estimate_wrapped_lines(combined, inner_w, pt, bold=False)
+        h_in = (n_lines * pt * 1.24) / 72.0
+        if h_in <= inner_h:
+            return (round(pt, 1), pt < max_pt - 0.05, False)
+        pt -= 0.5
+    return (min_pt, True, True)
+
+
+# ==============================================================================
 # 10 NATIVE EDITABLE ARCHETYPE RENDERERS
 # ==============================================================================
 
@@ -685,9 +862,8 @@ def render_section_divider(slide, spec, slide_idx, total, theme, project_dir):
     add_line_rule(slide, 1.10, 2.55, 1.15, theme["accent"], 3.0)
 
     num = spec.get("section_number") or f"{slide_idx:02d}"
-    add_textbox(slide, 1.10, 1.50, 3.0, 1.0, str(num), font_pt=54.0, color=theme["primary_soft"], bold=True, heading=True)
-    # Overlay crisp numeral
-    add_textbox(slide, 1.10, 1.62, 3.0, 0.85, str(num), font_pt=42.0, color=theme["primary"], bold=True, heading=True)
+    # Single crisp numeral (avoids double-vision offset when imported into Canva)
+    add_textbox(slide, 1.10, 1.62, 3.0, 0.85, str(num), font_pt=44.0, color=theme["primary"], bold=True, heading=True)
 
     title = spec.get("title", "Section Title")
     add_textbox(slide, 1.10, 2.85, 10.8, 1.45, title, font_pt=38.0, color=theme["ink"], bold=True, heading=True, line_spacing=1.15)
@@ -1057,6 +1233,23 @@ def render_open_canvas_visual(slide, spec, slide_idx, total, theme, project_dir)
         py = 5.82
         p_label = pearl.get("label", "KEY PEARL") if isinstance(pearl, dict) else "KEY PEARL"
         p_text = pearl.get("text", str(pearl)) if isinstance(pearl, dict) else str(pearl)
+        p_pt, p_shrunk, p_tight = fit_pearl_box(p_label, p_text, txt_w, 0.92, max_pt=13.0, min_pt=11.0)
+        if p_tight:
+            _record_layout_warning(
+                slide_idx,
+                safe_slide_id(spec.get("id"), slide_idx),
+                "pearl",
+                "overflow_risk",
+                f"Pearl box text may still be tight at {p_pt}pt — shorten takeaway copy.",
+            )
+        elif p_shrunk:
+            _record_layout_warning(
+                slide_idx,
+                safe_slide_id(spec.get("id"), slide_idx),
+                "pearl",
+                "auto_shrunk",
+                f"Pearl box auto-fitted from 13.0pt to {p_pt}pt to prevent overflow.",
+            )
         box = add_rounded_node(
             slide,
             txt_x,
@@ -1068,7 +1261,7 @@ def render_open_canvas_visual(slide, spec, slide_idx, total, theme, project_dir)
             theme["ink"],
             border_hex=theme["accent"],
             border_pt=1.25,
-            font_pt=13.0,
+            font_pt=p_pt,
             bold=False,
             radius=0.14,
             align=PP_ALIGN.LEFT,
@@ -1079,13 +1272,13 @@ def render_open_canvas_visual(slide, spec, slide_idx, total, theme, project_dir)
         r1 = p0.add_run()
         r1.text = f"{p_label}  "
         apply_run_font(r1, p_label, heading=True)
-        r1.font.size = Pt(12.5)
+        r1.font.size = Pt(max(10.5, p_pt - 0.5))
         r1.font.bold = True
         r1.font.color.rgb = hex_to_rgb(theme["accent"])
         r2 = p0.add_run()
         r2.text = p_text
         apply_run_font(r2, p_text, heading=False)
-        r2.font.size = Pt(13.0)
+        r2.font.size = Pt(p_pt)
         r2.font.color.rgb = hex_to_rgb(theme["ink"])
 
     img_path = resolve_asset_path(spec.get("image"), project_dir)
@@ -1099,6 +1292,7 @@ def render_open_canvas_visual(slide, spec, slide_idx, total, theme, project_dir)
         theme,
         placeholder_label=spec.get("image_prompt") or "Visual Slot — Drop textbook crop / NotebookLM / Nano Banana visual",
         caption=spec.get("image_caption"),
+        blend_white=(spec.get("visual_source") == "nanobanana"),
     )
 
 
@@ -1163,23 +1357,42 @@ def render_diagram_pointer_callout(slide, spec, slide_idx, total, theme, project
         tf.margin_top = Inches(0.14)
         tf.margin_bottom = Inches(0.12)
 
+        co_title = co.get("title", f"Key Point {idx+1}")
+        lines = co.get("lines") or ([co["text"]] if co.get("text") else [])
+        t_pt, b_pt, sb_pt, was_shrunk, still_tight = fit_callout_box(co_title, [str(x) for x in lines], cw, ch)
+        if still_tight:
+            _record_layout_warning(
+                slide_idx,
+                safe_slide_id(spec.get("id"), slide_idx),
+                f"callout_{idx+1}",
+                "overflow_risk",
+                f"Callout '{co_title[:30]}' may still overflow at {b_pt}pt — trim bullet lines.",
+            )
+        elif was_shrunk:
+            _record_layout_warning(
+                slide_idx,
+                safe_slide_id(spec.get("id"), slide_idx),
+                f"callout_{idx+1}",
+                "auto_shrunk",
+                f"Callout '{co_title[:30]}' auto-fitted to {b_pt}pt to prevent overflow.",
+            )
+
         p0 = tf.paragraphs[0]
         r0 = p0.add_run()
-        r0.text = co.get("title", f"Key Point {idx+1}")
+        r0.text = co_title
         r0.font.name = pick_font(r0.text, heading=True)
-        r0.font.size = Pt(15.5)
+        r0.font.size = Pt(t_pt)
         r0.font.bold = True
         r0.font.color.rgb = hex_to_rgb(title_c)
 
-        lines = co.get("lines") or ([co["text"]] if co.get("text") else [])
         for ln in lines:
             p = tf.add_paragraph()
-            p.space_before = Pt(5)
-            p.line_spacing = 1.2
+            p.space_before = Pt(sb_pt)
+            p.line_spacing = 1.18 if was_shrunk else 1.2
             r = p.add_run()
             r.text = f"• {ln}" if not str(ln).startswith(("•", "-", "→")) else str(ln)
             apply_run_font(r, r.text, heading=False)
-            r.font.size = Pt(13.0)
+            r.font.size = Pt(b_pt)
             r.font.color.rgb = hex_to_rgb(theme["ink"])
 
         # Native editable pointer arrow pointing into target coordinate on the figure!
@@ -1245,17 +1458,36 @@ def render_editorial_comparison(slide, spec, slide_idx, total, theme, project_di
         if idx > 0:
             add_v_rule(slide, cx - gap / 2.0, top_y + 0.08, col_h - 0.16, theme["hairline"], 1.0)
 
-        # Clean accent pill header
+        # Clean accent pill header (auto-fit to 1 crisp line up to -2.5pt)
+        pill_w = min(cw, 3.85)
+        pill_title = col.get("title", f"Column {idx+1}")
+        pill_pt, pill_wraps = fit_single_line_pill(pill_title, pill_w, max_pt=14.0, min_pt=11.5)
+        if pill_wraps:
+            _record_layout_warning(
+                slide_idx,
+                safe_slide_id(spec.get("id"), slide_idx),
+                f"column_pill_{idx+1}",
+                "overflow_risk",
+                f"Column pill '{pill_title[:34]}' wraps to 2 lines even at {pill_pt}pt — shorten title.",
+            )
+        elif pill_pt < 13.95:
+            _record_layout_warning(
+                slide_idx,
+                safe_slide_id(spec.get("id"), slide_idx),
+                f"column_pill_{idx+1}",
+                "auto_shrunk",
+                f"Column pill '{pill_title[:34]}' auto-fitted to {pill_pt}pt for 1-line layout.",
+            )
         add_rounded_node(
             slide,
             cx,
             top_y,
-            min(cw, 3.6),
+            pill_w,
             0.46,
-            col.get("title", f"Column {idx+1}"),
+            pill_title,
             c_accent,
             theme["white"],
-            font_pt=14.0,
+            font_pt=pill_pt,
             bold=True,
             radius=0.35,
             align=PP_ALIGN.CENTER,
@@ -1272,6 +1504,15 @@ def render_editorial_comparison(slide, spec, slide_idx, total, theme, project_di
     if pearl:
         p_label = pearl.get("label", "TAKEAWAY") if isinstance(pearl, dict) else "TAKEAWAY"
         p_text = pearl.get("text", str(pearl)) if isinstance(pearl, dict) else str(pearl)
+        p_pt, p_shrunk, p_tight = fit_pearl_box(p_label, p_text, 11.93, 0.78, max_pt=13.5, min_pt=11.0)
+        if p_tight:
+            _record_layout_warning(
+                slide_idx,
+                safe_slide_id(spec.get("id"), slide_idx),
+                "pearl",
+                "overflow_risk",
+                f"Takeaway bar text may be tight at {p_pt}pt — shorten copy.",
+            )
         add_rounded_node(
             slide,
             0.70,
@@ -1283,7 +1524,7 @@ def render_editorial_comparison(slide, spec, slide_idx, total, theme, project_di
             theme["ink"],
             border_hex=theme["primary"],
             border_pt=1.0,
-            font_pt=13.5,
+            font_pt=p_pt,
             bold=False,
             radius=0.16,
             align=PP_ALIGN.LEFT,
@@ -1316,18 +1557,20 @@ def render_process_flow(slide, spec, slide_idx, total, theme, project_dir):
         add_textbox(slide, sx + badge_w + 0.10, top_y + 0.02, sw - badge_w - 0.10, 0.50, st.get("title", f"Stage {idx+1}"), font_pt=14.5, color=theme["ink"], bold=True, heading=True)
         add_line_rule(slide, sx, top_y + 0.62, sw, s_col, 2.0)
 
-        # Native arrow connector to next stage
+        # Crisp horizontal arrow (stays 0 deg level in PowerPoint, LibreOffice, and Canva)
         if idx < n - 1:
-            add_native_connector(
+            add_textbox(
                 slide,
-                sx + sw + 0.04,
-                top_y + 0.24,
-                sx + sw + gap - 0.04,
-                top_y + 0.24,
-                theme["ink_muted"],
-                width_pt=1.75,
-                kind="straightConnector1",
-                arrow_end=True,
+                sx + sw + 0.01,
+                top_y + 0.03,
+                gap - 0.02,
+                0.38,
+                "→",
+                font_pt=18.0,
+                color=theme["ink_muted"],
+                bold=True,
+                align=PP_ALIGN.CENTER,
+                valign=MSO_ANCHOR.MIDDLE,
             )
 
         # Open-canvas bullets directly under each stage header (zero box clutter!)
@@ -1487,6 +1730,7 @@ def fmt_mmss(total_sec: int) -> str:
 
 
 def build_deck(spec_path: Path, out_pptx: Path, render_dir: Optional[Path] = None) -> Dict[str, Any]:
+    _LAYOUT_WARNINGS.clear()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
     project_dir = spec_path.parent.parent if spec_path.parent.name == ".studio" else spec_path.parent
 
@@ -1588,7 +1832,31 @@ def build_deck(spec_path: Path, out_pptx: Path, render_dir: Optional[Path] = Non
 
     rendered_pngs: List[str] = []
     if render_dir is not None:
-        rendered_pngs = render_pptx_to_pngs(out_pptx, render_dir)
+        rendered_pngs = render_pptx_to_pngs(out_pptx, render_dir, slides_spec=slides_spec)
+
+    layout_warnings = list(_LAYOUT_WARNINGS)
+    built_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    if spec_path.parent.name == ".studio":
+        build_manifest_path = spec_path.parent / "build_manifest.json"
+        build_manifest_path.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "pptxFilename": out_pptx.name,
+                    "pptxPath": str(out_pptx),
+                    "notesMdPath": str(notes_path),
+                    "builtAt": built_at,
+                    "slideCount": total,
+                    "totalDurationSec": cur_sec,
+                    "totalDurationStr": total_time_str,
+                    "theme": theme_id,
+                    "layoutWarnings": layout_warnings,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
 
     return {
         "ok": True,
@@ -1599,6 +1867,7 @@ def build_deck(spec_path: Path, out_pptx: Path, render_dir: Optional[Path] = Non
         "total_duration_str": total_time_str,
         "theme": theme_id,
         "renders": rendered_pngs,
+        "layout_warnings": layout_warnings,
     }
 
 
@@ -1658,11 +1927,17 @@ def export_notes_docx(spec_path: Path, out_docx: Path) -> Dict[str, Any]:
     return {"ok": True, "docx": str(out_docx), "slide_count": len(slides_spec), "total_duration": fmt_mmss(cur_sec)}
 
 
-def render_pptx_to_pngs(pptx_path: Path, render_dir: Path, dpi: int = 150) -> List[str]:
+def render_pptx_to_pngs(
+    pptx_path: Path,
+    render_dir: Path,
+    dpi: int = 150,
+    slides_spec: Optional[List[Dict[str, Any]]] = None,
+) -> List[str]:
     render_dir.mkdir(parents=True, exist_ok=True)
-    # Remove stale slide_*.png files
-    for old in render_dir.glob("slide_*.png"):
-        old.unlink()
+    # Remove stale slide_*.png and render_*.png files
+    for pat in ("slide_*.png", "render_*.png"):
+        for old in render_dir.glob(pat):
+            old.unlink()
 
     soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
     if not os.path.exists(soffice):
@@ -1686,17 +1961,52 @@ def render_pptx_to_pngs(pptx_path: Path, render_dir: Path, dpi: int = 150) -> Li
 
     doc = fitz.open(str(pdf_path))
     out_files: List[str] = []
+    manifest_by_id: Dict[str, Dict[str, Any]] = {}
+    manifest_order: List[str] = []
+
     for i, page in enumerate(doc, start=1):
         pix = page.get_pixmap(dpi=dpi)
-        png_path = render_dir / f"slide_{i:02d}.png"
-        pix.save(str(png_path))
-        out_files.append(str(png_path))
+        pos_path = render_dir / f"slide_{i:02d}.png"
+        pix.save(str(pos_path))
+        out_files.append(str(pos_path))
+
+        if slides_spec and i - 1 < len(slides_spec):
+            s_spec = slides_spec[i - 1]
+            sid = safe_slide_id(s_spec.get("id"), i)
+            id_fname = f"render_{sid}.png"
+            id_path = render_dir / id_fname
+            pix.save(str(id_path))
+            manifest_by_id[sid] = {
+                "filename": id_fname,
+                "positional": pos_path.name,
+                "slideIndex": i,
+                "title": s_spec.get("title", ""),
+            }
+            manifest_order.append(sid)
+
     doc.close()
+
+    if manifest_by_id:
+        manifest_path = render_dir / "render_manifest.json"
+        manifest_path.write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "updatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    "byId": manifest_by_id,
+                    "order": manifest_order,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
     return out_files
 
 
 def render_single_slide(spec_path: Path, slide_index: int, render_dir: Path, dpi: int = 140) -> Dict[str, Any]:
     """Fast 1-slide render (~1.5s, 0 LLM tokens) for live Step 2 layout switching."""
+    _LAYOUT_WARNINGS.clear()
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
     slides_spec = spec.get("slides") or []
     total = len(slides_spec)
@@ -1743,10 +2053,30 @@ def render_single_slide(spec_path: Path, slide_index: int, render_dir: Path, dpi
         return {"ok": False, "error": "LibreOffice failed to generate single-slide preview PDF"}
 
     doc = fitz.open(str(tmp_pdf))
-    png_path = render_dir / f"slide_{slide_index:02d}.png"
+    pos_path = render_dir / f"slide_{slide_index:02d}.png"
+    sid = safe_slide_id(s_spec.get("id"), slide_index)
+    id_fname = f"render_{sid}.png"
+    id_path = render_dir / id_fname
     pix = doc[0].get_pixmap(dpi=dpi)
-    pix.save(str(png_path))
+    pix.save(str(pos_path))
+    pix.save(str(id_path))
     doc.close()
+
+    manifest_path = render_dir / "render_manifest.json"
+    manifest: Dict[str, Any] = {"version": 2, "byId": {}, "order": []}
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    manifest.setdefault("byId", {})[sid] = {
+        "filename": id_fname,
+        "positional": pos_path.name,
+        "slideIndex": slide_index,
+        "title": s_spec.get("title", ""),
+    }
+    manifest["updatedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
     for tmp in (tmp_pptx, tmp_pdf):
         try:
@@ -1754,7 +2084,13 @@ def render_single_slide(spec_path: Path, slide_index: int, render_dir: Path, dpi
         except OSError:
             pass
 
-    return {"ok": True, "slide_index": slide_index, "png": str(png_path)}
+    return {
+        "ok": True,
+        "slide_index": slide_index,
+        "slide_id": sid,
+        "png": str(id_path),
+        "layout_warnings": list(_LAYOUT_WARNINGS),
+    }
 
 
 def main():

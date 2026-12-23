@@ -1,6 +1,6 @@
 ---
 name: slide-studio
-description: Interactive non-AI Slide Studio v3.1 inside Antigravity Side Pane (Phase 1 of Atlas Studio) with Clean Isolated decks/ Workspace, Zero-Token Multi-Textbook Scout (engine/book_scout.py), Step 0 Audience/Focus/Page-Range Setup, Step 1 Overview Content Map (Expandable Clinical Digest, Verbatim Printed-Page Quotes, 4-Level Depth Picker, Zero Number-Blending, Academic 8-Section Journal Club + PubMed Boolean/Filters), Step 2 Unified Slide CRUD + Co-Design Workbench, Step 3 Full In-Preview Slide & Script Editor + Analyze-and-Propose Taste Learning, and Read-Only Atlas Anti-Slop SSOT Scanner. Completely isolated from legacy pmr-slide-creator / pmr-slide-auditor skills.
+description: Interactive non-AI Slide Studio v3.2 inside Antigravity Side Pane (Phase 1 of Atlas Studio) with Clean Isolated decks/ Workspace, Zero-Token Multi-Textbook Scout (engine/book_scout.py), Step 0 Audience/Focus/Page-Range Setup, Step 1 Overview Content Map (Expandable Clinical Digest, Verbatim Printed-Page Quotes, 4-Level Depth Picker, Zero Number-Blending, Academic 8-Section Journal Club + PubMed Boolean/Filters), Step 2 Unified Slide CRUD + Co-Design Workbench + Orphan Asset Linker, Step 3 Stable slideId-Keyed Live Preview + Auto-Overflow Guard + Rule-Aware 300-DPI PDF Cropper/Nudger + Figure/Table 1:1 Parity Gate + Analyze-and-Propose Taste Learning, and Read-Only Atlas Anti-Slop SSOT Scanner. Completely isolated from legacy pmr-slide-creator / pmr-slide-auditor skills.
 ---
 
 # Atlas Slide Studio v3.1 (`slide-studio`)
@@ -67,15 +67,16 @@ When triggered by `[Atlas Slide Studio v3.1 — Step 2: Draft Slide Outline & Pe
    - **Layer 2:** Content-to-Archetype mapping + 1-sentence `layout_rationale` explaining why.
    - **Layer 3:** Visual Source priority (`textbook` → `internet` open-access → `nanobanana` text-free 2D NotebookLM illustration on `#FFFFFF` → `notebooklm` Mind Map rebuild → `none` native Mind Map/Table/Chart).
    - **Layer 4:** Atlas Anti-Slop SSOT + Zero Number-Blending + Printed Textbook Pages ONLY in `ref`.
-3. Extract genuine textbook figures into `.studio/assets/` via `engine/asset_tools.py extract-pdf`, set `workflow.currentStep = 2`, and call `open_slide_studio(projectPath=..., step=2)`.
+3. Extract genuine textbook figures and tables into `.studio/assets/` via `engine/asset_tools.py extract-region --pdf <pdf> --page <N> --query "<Table 1 / Figure 1>" --out <png> --dpi 300` (rule-aware cropper with `.crop_meta.json` sidecar) or `extract-pdf` for embedded rasters. **Mandatory Visual Crop Check:** visually inspect every cropped Figure/Table PNG via `read_file` before advancing — confirm zero clipped bottom rows (e.g., *Optional criteria*), zero running headers, and zero stray subheadings. Set `workflow.currentStep = 2`, and call `open_slide_studio(projectPath=..., step=2)`.
 
 ---
 
 ### Step 2 → Step 3: Co-Design Build (Visuals + Full Slides + 1:1 Spoken Scripts)
 When triggered by `[Atlas Slide Studio v3 — Step 2 Co-Design Approved...]`:
-1. Honor every per-slide decision (`visual_source`, `visual_brief`, `author_note`, `stat_conflicts[]`) and `workflow.lang` (`"th"` Natural Academic Resident voice OR `"en"` 100% Spoken English, mirroring approved `voiceSamples[]`).
-2. Enforce **Zero `must_fix` Atlas Anti-Slop violations** (`server/hygiene.ts`), zero `"เสมอ"`, zero `(p. X)` in spoken scripts, zero `;` in bullets, zero ambiguous shorthand (`NS`, `SQ`, `lit`, standalone `meta`), and exact verbatim citations in `ref` and `qa_trap`.
-3. Set `workflow.currentStep = 3`, run `save_deck_spec_and_build`, and call `open_slide_studio(projectPath=..., step=3)`.
+1. Honor every per-slide decision (`visual_source`, `visual_brief`, `author_note`, `stat_conflicts[]`) and `workflow.lang` (`"th"` Natural Academic Resident voice OR `"en"` 100% Spoken English, mirroring approved `voiceSamples[]`). Link all generated/cropped `.studio/assets/` files cleanly so zero slides retain `"image": null` when a matching asset exists.
+2. **Mandatory Figure/Table-to-Bullet 1:1 Parity Gate:** For every slide displaying a cropped textbook/paper Figure or Table (`visual_source === "textbook"`), cross-check every bullet, callout, numerical threshold, arrow direction, and grading tier (e.g., `Possible` vs. `Probable`, `Mandatory` vs. `Optional`) **1:1 against the actual cropped image AND verbatim PDF text** so slide prose never contradicts its own figure.
+3. Enforce **Zero `must_fix` Atlas Anti-Slop violations** (`server/hygiene.ts`), zero `"เสมอ"`, zero `(p. X)` in spoken scripts, zero `;` in bullets, zero ambiguous shorthand (`NS`, `SQ`, `lit`, standalone `meta`), and exact verbatim citations in `ref` and `qa_trap`.
+4. Set `workflow.currentStep = 3`, run `save_deck_spec_and_build`, verify **0 `must_fix`**, **0 `overflow_risk` layout warnings**, and **0 unlinked assets**, and call `open_slide_studio(projectPath=..., step=3)`.
 
 ---
 

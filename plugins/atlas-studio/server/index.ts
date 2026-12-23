@@ -166,14 +166,25 @@ server.registerTool(
     }
     const loaded = workspace.loadProjectFull(projectPath);
     const hyg = loaded.hygieneReport?.summary;
+    const lwCount = Array.isArray(buildRes.layout_warnings) ? buildRes.layout_warnings.length : 0;
+    const orphanCount = loaded.orphanAssets?.length || 0;
+    const extras: string[] = [];
+    if (lwCount > 0) extras.push(`layout warnings: ${lwCount}`);
+    if (orphanCount > 0) extras.push(`unlinked assets available: ${orphanCount}`);
+    const extraStr = extras.length > 0 ? ` [${extras.join(", ")}]` : "";
     return {
       content: [
         {
           type: "text",
-          text: `Built native editable PPTX (${buildRes.slide_count} slides, ${buildRes.total_duration_str}) at ${buildRes.pptx}. Hygiene check: ${hyg?.mustFixCount ?? 0} must-fix, ${hyg?.stylePolishCount ?? 0} style-polish.`,
+          text: `Built native editable PPTX (${buildRes.slide_count} slides, ${buildRes.total_duration_str}) at ${buildRes.pptx}. Hygiene check: ${hyg?.mustFixCount ?? 0} must-fix, ${hyg?.stylePolishCount ?? 0} style-polish.${extraStr}`,
         },
       ],
-      structuredContent: { ...buildRes, hygieneReport: loaded.hygieneReport },
+      structuredContent: {
+        ...buildRes,
+        hygieneReport: loaded.hygieneReport,
+        layoutWarnings: loaded.layoutWarnings,
+        orphanAssets: loaded.orphanAssets,
+      },
     };
   }
 );
@@ -332,9 +343,17 @@ server.registerTool(
 
 server.registerTool(
   "app_get_slide_image",
-  { title: "Get Rendered Slide PNG", inputSchema: { projectPath: z.string(), slideIndex: z.number().int().min(1) }, _meta: APP_ONLY },
-  async ({ projectPath, slideIndex }) => {
-    const img = workspace.getSlideImageDataUri(projectPath, slideIndex);
+  {
+    title: "Get Rendered Slide PNG",
+    inputSchema: {
+      projectPath: z.string(),
+      slideIndex: z.number().int().min(1),
+      slideId: z.string().optional(),
+    },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, slideIndex, slideId }) => {
+    const img = workspace.getSlideImageDataUri(projectPath, slideIndex, slideId);
     return { content: [{ type: "text", text: img.ok ? "ok" : img.error || "error" }], structuredContent: img };
   }
 );
@@ -454,11 +473,17 @@ server.registerTool(
       );
     }
     const renderRes = await workspace.renderSingleSlide(projectPath, slideIndex);
-    const img = workspace.getSlideImageDataUri(projectPath, slideIndex);
+    const img = workspace.getSlideImageDataUri(projectPath, slideIndex, renderRes.slide_id);
     const activeProject = workspace.loadProjectFull(projectPath);
     return {
       content: [{ type: "text", text: renderRes.ok ? `Rendered Slide ${slideIndex}` : renderRes.error || "failed" }],
-      structuredContent: { ok: renderRes.ok && img.ok, dataUri: img.dataUri, activeProject, error: renderRes.error || img.error },
+      structuredContent: {
+        ok: renderRes.ok && img.ok,
+        dataUri: img.dataUri,
+        activeProject,
+        layoutWarnings: renderRes.layout_warnings || [],
+        error: renderRes.error || img.error,
+      },
     };
   }
 );
@@ -705,6 +730,37 @@ server.registerTool(
     const res = await workspace.uploadAsset(projectPath, filename, base64Data, autoCrop ?? true);
     const loaded = workspace.loadProjectFull(projectPath);
     return { content: [{ type: "text", text: `Uploaded ${res.filename}` }], structuredContent: { uploaded: res, activeProject: loaded } };
+  }
+);
+
+server.registerTool(
+  "app_nudge_asset_crop",
+  {
+    title: "Nudge PDF/Image Asset Crop Boundaries (+/- pts) and Re-render Slide",
+    inputSchema: {
+      projectPath: z.string(),
+      filename: z.string(),
+      top: z.number().optional(),
+      bottom: z.number().optional(),
+      left: z.number().optional(),
+      right: z.number().optional(),
+      slideIndex: z.number().int().min(1).optional(),
+    },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, filename, top, bottom, left, right, slideIndex }) => {
+    const res = await workspace.nudgeAssetCrop(projectPath, filename, { top, bottom, left, right });
+    let dataUri: string | undefined;
+    if (res.ok && slideIndex) {
+      const rr = await workspace.renderSingleSlide(projectPath, slideIndex);
+      const img = workspace.getSlideImageDataUri(projectPath, slideIndex, rr.slide_id);
+      if (img.ok) dataUri = img.dataUri;
+    }
+    const activeProject = workspace.loadProjectFull(projectPath);
+    return {
+      content: [{ type: "text", text: res.ok ? `Adjusted crop for ${filename}` : res.error || "crop failed" }],
+      structuredContent: { ...res, dataUri, activeProject },
+    };
   }
 );
 
