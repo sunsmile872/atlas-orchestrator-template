@@ -2,8 +2,8 @@
 # ==============================================================================
 # install_atlas_studio.sh — 1-Command Installer & Upstream Upgrader
 #
-# Installs (or upgrades after `git pull upstream`) the Atlas Slide Studio
-# Antigravity plugin into ~/.gemini/config/plugins/atlas-studio/ while keeping
+# Installs (or upgrades after `git pull upstream`) the Atlas Studio
+# Antigravity plugin (Slide Studio + Proposal Studio) into ~/.gemini/config/plugins/atlas-studio/ while keeping
 # all user decks & SLIDE_TASTE_MEMORY safely separated in projects/Atlas_Studio/.
 #
 # Usage:
@@ -24,7 +24,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-echo "🚀 Installing / Upgrading Atlas Slide Studio Plugin"
+echo "🚀 Installing / Upgrading Atlas Studio Plugin (Slide Studio + Proposal Studio)"
 echo "   Source : $SRC_PLUGIN"
 echo "   Plugin : $TARGET_PLUGIN"
 echo "   Data   : $DATA_DIR (your decks & taste memory — NEVER overwritten!)"
@@ -61,7 +61,7 @@ printf '%s\n' "$DATA_DIR" > "$TARGET_PLUGIN/.data_dir"
 chmod +x "$TARGET_PLUGIN/bin/atlas-studio-server"
 
 # 4. Install npm dependencies & compile single-file UI + MCP server
-echo "📦 Installing dependencies & building Slide Studio..."
+echo "📦 Installing dependencies & building Slide Studio + Proposal Studio..."
 (
   cd "$TARGET_PLUGIN"
   if [[ ! -d node_modules ]]; then
@@ -75,11 +75,11 @@ echo "📦 Installing dependencies & building Slide Studio..."
 # 5. Optional Python dependency sanity check (non-fatal warning)
 if ! python3 -c "import pptx, fitz, PIL" >/dev/null 2>&1; then
   echo "⚠️  Python packages missing for PPTX/PDF rendering. Install them with:"
-  echo "    pip3 install python-pptx pymupdf pillow python-docx"
+  echo "    pip3 install python-pptx pymupdf pillow python-docx latex2mathml lxml"
 fi
 
 echo ""
-echo "✅ Atlas Slide Studio installed/upgraded successfully!"
+echo "✅ Atlas Studio (Slide Studio + Proposal Studio) installed/upgraded successfully!"
 echo "   • Plugin path : $TARGET_PLUGIN"
 echo "   • Decks path  : $DATA_DIR/decks/"
-echo "   • Next step   : Enable 'atlas-studio' in Antigravity Plugins (or Reload Window) and open '+ → Slide Studio'."
+echo "   • Next step   : Enable 'atlas-studio' in Antigravity Plugins (or Reload Window) and open '+ → Slide Studio' or '+ → Proposal Studio'."

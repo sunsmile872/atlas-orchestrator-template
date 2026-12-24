@@ -32,15 +32,15 @@
      1. Renames the public template remote from `origin` → `upstream` (so you can still pull future template updates).
      2. Creates **your own PRIVATE GitHub repository** (`private: true`) using your `gh` CLI / `GITHUB_TOKEN` / Keychain credentials.
      3. Copies `.hybridsync.example` → `.hybridsync` and initializes `Antigravity_Checkpoints/<your-repo>/{latest,_snapshots}` on **your own Google Drive** *(requires the Antigravity `gdrive` plugin; if not signed in yet, GitHub Private setup still succeeds and you can run `git_checkpoint.sh init-drive .` later)*.
-     4. Automatically builds and installs the bundled **Atlas Slide Studio** Antigravity plugin (`plugins/atlas-studio/` → `~/.gemini/config/plugins/atlas-studio/`) and binds your decks & Taste Memory to `projects/Atlas_Studio/` (cleanly separated from plugin code).
-5. **Install / Upgrade Atlas Slide Studio Anytime (Standalone or Upstream Sync)**:
-   - To install manually (or upgrade after pulling upstream template updates without touching your decks or Taste Memory):
+     4. Automatically builds and installs the bundled **Atlas Studio** Antigravity plugin (`Slide Studio` + `Proposal Studio`: `plugins/atlas-studio/` → `~/.gemini/config/plugins/atlas-studio/`) and binds your decks & Taste Memory to `projects/Atlas_Studio/` (cleanly separated from plugin code).
+5. **Install / Upgrade Atlas Studio Anytime (`Slide Studio` + `Proposal Studio`)**:
+   - To install manually (or upgrade after pulling upstream template updates without touching your decks, proposal comments, or Taste Memory):
      ```bash
      git fetch upstream && git merge upstream/main
      bash scripts/install_atlas_studio.sh
      ```
-   - Plugin source/binaries live in `~/.gemini/config/plugins/atlas-studio/` (overwritten cleanly on upgrade), while your personal slide decks (`projects/Atlas_Studio/decks/`) and Active Taste Memory (`projects/Atlas_Studio/taste_memory/`) remain 100% untouched in your private workspace.
-   - After installing or upgrading, reload Antigravity (`Reload Window`) once and open the **Slide Studio** panel from the side pane.
+   - Plugin source/binaries live in `~/.gemini/config/plugins/atlas-studio/` (overwritten cleanly on upgrade), while your personal slide decks (`projects/Atlas_Studio/decks/`), Taste Memories (`projects/Atlas_Studio/taste_memory/`), and proposal review metadata (`<project>/.proposal_studio/`) remain 100% untouched in your private workspace.
+   - After installing or upgrading, reload Antigravity (`Reload Window`) once and open either **Slide Studio** or **Proposal Studio** from the side pane (`+`).
 6. **Runtime Tools & Plugins (Optional, for Document/Slide Recipes)**:
    - **Presentation Platform (Canva-First)**: Enable the `canva` MCP plugin and optional `@canva/cli` (Node.js) for live deck delivery, `canva_manifest.json` binding, and preview-gated Mode 3 edits.
    - **Hybrid Backup**: Enable and sign in to the `gdrive` plugin for automatic large-file Time Capsule checkpoints.
