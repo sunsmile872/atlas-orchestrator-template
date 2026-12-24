@@ -7,6 +7,8 @@ import { z } from "zod";
 import { scanDeckHygiene } from "./hygiene.js";
 import { TasteMemoryStore, TasteSuggestion } from "./taste.js";
 import { WorkspaceManager } from "./workspace.js";
+import { ProposalTasteStore } from "./proposal_taste.js";
+import { ProposalWorkspaceManager } from "./proposal_workspace.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,14 +25,21 @@ const UI_HTML_PATH = process.env.ATLAS_STUDIO_UI_HTML
   ? path.resolve(process.env.ATLAS_STUDIO_UI_HTML)
   : path.join(STUDIO_ROOT, "dist", "slide-studio.html");
 
+const PROPOSAL_UI_HTML_PATH = process.env.ATLAS_PROPOSAL_UI_HTML
+  ? path.resolve(process.env.ATLAS_PROPOSAL_UI_HTML)
+  : path.join(STUDIO_ROOT, "dist", "proposal-studio.html");
+
 const SLIDE_APP_URI = "ui://atlas-studio/slide-studio.html";
+const PROPOSAL_APP_URI = "ui://atlas-studio/proposal-studio.html";
 
 const workspace = new WorkspaceManager(STUDIO_ROOT, DATA_ROOT);
 const tasteStore = new TasteMemoryStore(DATA_ROOT);
+const proposalWorkspace = new ProposalWorkspaceManager(STUDIO_ROOT);
+const proposalTaste = new ProposalTasteStore(DATA_ROOT);
 
 const server = new McpServer({
   name: "atlas-studio",
-  version: "3.0.0",
+  version: "3.3.0",
 });
 
 // ============================================================================
@@ -51,6 +60,26 @@ server.registerResource(
       : `<!doctype html><html><body style="font-family:system-ui;padding:24px"><h2>Atlas Slide Studio UI not built yet</h2></body></html>`;
     return {
       contents: [{ uri: SLIDE_APP_URI, mimeType: "text/html;profile=mcp-app", text: html }],
+    };
+  }
+);
+
+server.registerResource(
+  "proposal-studio-app",
+  PROPOSAL_APP_URI,
+  {
+    title: "Atlas Proposal Studio",
+    description:
+      "Interactive Proposal & Manuscript Review Workbench v1.0: Highlight-to-Comment, 0-Token Quick Replace, Green/Red Track-Changes Diff, Anti-AI X-Ray, Citation Popovers, 8-Location Parity & OMML .docx Export",
+    mimeType: "text/html;profile=mcp-app",
+    _meta: { ui: { prefersBorder: false } },
+  },
+  async () => {
+    const html = fs.existsSync(PROPOSAL_UI_HTML_PATH)
+      ? fs.readFileSync(PROPOSAL_UI_HTML_PATH, "utf-8")
+      : `<!doctype html><html><body style="font-family:system-ui;padding:24px"><h2>Atlas Proposal Studio UI not built yet</h2></body></html>`;
+    return {
+      contents: [{ uri: PROPOSAL_APP_URI, mimeType: "text/html;profile=mcp-app", text: html }],
     };
   }
 );
@@ -926,6 +955,454 @@ server.registerTool(
       content: [{ type: "text", text: `Restored: ${res.restoredLabel}` }],
       structuredContent: { ok: true, restoredLabel: res.restoredLabel, activeProject, projects },
     };
+  }
+);
+
+// ============================================================================
+// 4. PROPOSAL & MANUSCRIPT STUDIO — MODEL-VISIBLE & APP-ONLY TOOLS (PHASE 2)
+// ============================================================================
+server.registerTool(
+  "open_proposal_studio",
+  {
+    title: "Proposal Studio",
+    description:
+      "Open or refresh the interactive Atlas Proposal & Manuscript Studio v1.0 side pane inside Antigravity. Opens real research project folders directly with Highlight-to-Comment, Quick Edit, Green/Red Track-Changes Diff, Anti-AI X-Ray, Citation Inspector, 8-Location Parity, and Formal Monochrome OMML .docx export. All arguments optional.",
+    inputSchema: {
+      projectPath: z.string().optional().describe("Absolute path to a proposal/manuscript folder"),
+      fileName: z.string().optional().describe("Markdown file name inside projectPath to focus"),
+      viewMode: z.enum(["read", "diff", "raw"]).optional().describe("Initial view mode (read | diff | raw)"),
+      bannerMessage: z.string().optional().describe("Optional status banner shown after an Agent edit"),
+    },
+    _meta: {
+      ui: { resourceUri: PROPOSAL_APP_URI },
+      "com.google.antigravity/ui": {
+        entrypoints: [{ type: "aux_pane", title: "Proposal Studio" }],
+      },
+    },
+  },
+  async ({ projectPath, fileName, viewMode, bannerMessage }) => {
+    if (projectPath && fs.existsSync(projectPath)) {
+      proposalWorkspace.registerCustomPath(projectPath);
+    }
+    const projects = proposalWorkspace.listProjects();
+    const targetPath =
+      projectPath && fs.existsSync(projectPath)
+        ? path.resolve(projectPath)
+        : projects[0]?.path || "";
+
+    const activeProject = targetPath && fs.existsSync(targetPath)
+      ? proposalWorkspace.loadProjectBundle(targetPath, fileName)
+      : null;
+    const tasteProfile = proposalTaste.load();
+    const pendingCount = activeProject
+      ? activeProject.comments.filter((c) => c.status === "pending").length
+      : 0;
+    const score = activeProject?.audit?.score;
+    const grade = activeProject?.audit?.grade;
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: activeProject
+            ? `Opened Atlas Proposal Studio v1.0 on "${activeProject.projectName}" (${activeProject.activeDoc?.fileName || "no file"}, audit: ${score ?? "n/a"}/100 ${grade ?? ""}, ${pendingCount} pending comments, hasDiff: ${activeProject.activeDoc?.hasDiff ? "yes" : "no"}).`
+            : "Opened Atlas Proposal Studio v1.0 (no research projects detected yet — pick a folder path in the Studio).",
+        },
+      ],
+      structuredContent: {
+        projects,
+        activeProject,
+        tasteProfile,
+        initialViewMode: viewMode || (activeProject?.activeDoc?.hasDiff ? "diff" : "read"),
+        bannerMessage: bannerMessage || null,
+      },
+    };
+  }
+);
+
+server.registerTool(
+  "get_proposal_taste_memory",
+  {
+    title: "Read Proposal & Manuscript Taste Memory",
+    description:
+      "Read the user's active learned Proposal & Manuscript Taste Memory (PROPOSAL_TASTE_MEMORY.md — isolated from Slide Studio) before drafting or editing any thesis proposal, IRB protocol, or manuscript.",
+    inputSchema: {},
+  },
+  async () => {
+    const md = proposalTaste.readMarkdown();
+    const profile = proposalTaste.load();
+    return {
+      content: [{ type: "text", text: md }],
+      structuredContent: { markdown: md, profile },
+    };
+  }
+);
+
+server.registerTool(
+  "snapshot_proposal_before_edit",
+  {
+    title: "Snapshot Proposal Markdown Before Agent Edit (Enables Track-Changes Diff)",
+    description:
+      "Save a pre-edit baseline snapshot inside <project>/.proposal_studio/baselines.json before editing a proposal or manuscript file so Proposal Studio displays clean Green/Red Track-Changes Diff.",
+    inputSchema: {
+      projectPath: z.string(),
+      fileName: z.string(),
+      label: z.string().optional().describe("Short label for this baseline, e.g. 'v2.3 before 19 polishes'"),
+      resolveCommentIds: z.array(z.string()).optional().describe("Optional comment IDs to mark resolved"),
+    },
+  },
+  async ({ projectPath, fileName, label, resolveCommentIds }) => {
+    const snap = proposalWorkspace.snapshotBeforeEdit(projectPath, fileName, label || "Before Agent edit");
+    let comments = proposalWorkspace.loadComments(projectPath);
+    if (resolveCommentIds && resolveCommentIds.length > 0) {
+      comments = proposalWorkspace.resolveComments(projectPath, resolveCommentIds);
+    }
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Saved pre-edit snapshot "${snap.label}" (${snap.id}) for ${fileName}. Ready for Green/Red Track-Changes Diff.`,
+        },
+      ],
+      structuredContent: { ok: true, snapshotId: snap.id, label: snap.label, createdAt: snap.createdAt, comments },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_list_projects",
+  { title: "List Proposal & Manuscript Projects", inputSchema: {}, _meta: APP_ONLY },
+  async () => {
+    const projects = proposalWorkspace.listProjects();
+    return { content: [{ type: "text", text: `Found ${projects.length} proposal projects` }], structuredContent: { projects } };
+  }
+);
+
+server.registerTool(
+  "app_proposal_load_project",
+  {
+    title: "Load Proposal Project Folder",
+    inputSchema: { projectPath: z.string(), fileName: z.string().optional() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName }) => {
+    const activeProject = proposalWorkspace.loadProjectBundle(projectPath, fileName);
+    const projects = proposalWorkspace.listProjects();
+    const tasteProfile = proposalTaste.load();
+    return {
+      content: [{ type: "text", text: `Loaded ${activeProject.projectName}` }],
+      structuredContent: { activeProject, projects, tasteProfile },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_read_file",
+  {
+    title: "Read Proposal Markdown File + Audit",
+    inputSchema: { projectPath: z.string(), fileName: z.string(), register: z.string().optional() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName, register }) => {
+    const activeDoc = proposalWorkspace.readFileWithDiff(projectPath, fileName);
+    const audit = proposalWorkspace.runAudit(projectPath, fileName, register || "auto");
+    const files = proposalWorkspace.listFiles(projectPath);
+    const comments = proposalWorkspace.loadComments(projectPath);
+    return {
+      content: [{ type: "text", text: `Read ${fileName}` }],
+      structuredContent: { activeDoc, audit, files, comments },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_poll_version",
+  {
+    title: "Poll Proposal File Modification Timestamp",
+    inputSchema: { projectPath: z.string(), fileName: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName }) => {
+    const safeName = path.basename(fileName);
+    if (safeName !== fileName || fileName.includes("..")) {
+      throw new Error(`Invalid file name: ${fileName}`);
+    }
+    const baseDir = path.resolve(projectPath);
+    const full = path.resolve(baseDir, safeName);
+    if (!full.startsWith(baseDir + path.sep)) {
+      throw new Error(`Path escapes project directory: ${fileName}`);
+    }
+    const cp = path.join(baseDir, ".proposal_studio", "comments.json");
+    const bp = path.join(baseDir, ".proposal_studio", "baselines.json");
+    const fm = fs.existsSync(full) ? Math.round(fs.statSync(full).mtimeMs) : 0;
+    const cm = fs.existsSync(cp) ? Math.round(fs.statSync(cp).mtimeMs) : 0;
+    const bm = fs.existsSync(bp) ? Math.round(fs.statSync(bp).mtimeMs) : 0;
+    const versionKey = `${fm}:${cm}:${bm}`;
+    return { content: [{ type: "text", text: versionKey }], structuredContent: { versionKey } };
+  }
+);
+
+server.registerTool(
+  "app_proposal_add_comment",
+  {
+    title: "Add Highlight Comment to Proposal",
+    inputSchema: {
+      projectPath: z.string(),
+      fileName: z.string(),
+      lineStart: z.number().int().min(1),
+      lineEnd: z.number().int().min(1),
+      quote: z.string(),
+      note: z.string().min(1),
+    },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName, lineStart, lineEnd, quote, note }) => {
+    const comments = proposalWorkspace.addComment(projectPath, { fileName, lineStart, lineEnd, quote, note });
+    const proposedSuggestions = proposalTaste.proposeFromComments([{ quote, note, fileName }]);
+    const tasteProfile = proposalTaste.load();
+    return {
+      content: [{ type: "text", text: "Added proposal comment" }],
+      structuredContent: { comments, tasteProfile, proposedSuggestions },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_update_comment",
+  {
+    title: "Update or Resolve Proposal Comment",
+    inputSchema: {
+      projectPath: z.string(),
+      id: z.string(),
+      note: z.string().optional(),
+      status: z.enum(["pending", "resolved"]).optional(),
+    },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, id, note, status }) => {
+    const comments = proposalWorkspace.updateComment(projectPath, id, { note, status });
+    return { content: [{ type: "text", text: "Updated comment" }], structuredContent: { comments } };
+  }
+);
+
+server.registerTool(
+  "app_proposal_delete_comment",
+  {
+    title: "Delete Proposal Comment",
+    inputSchema: { projectPath: z.string(), id: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, id }) => {
+    const comments = proposalWorkspace.deleteComment(projectPath, id);
+    return { content: [{ type: "text", text: "Deleted comment" }], structuredContent: { comments } };
+  }
+);
+
+server.registerTool(
+  "app_proposal_quick_replace",
+  {
+    title: "Quick Inline Text Replace (0-Token, Updates Diff & Proposes Taste Rule)",
+    inputSchema: {
+      projectPath: z.string(),
+      fileName: z.string(),
+      target: z.string().min(1),
+      replacement: z.string(),
+      lineHint: z.number().int().min(1).optional(),
+    },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName, target, replacement, lineHint }) => {
+    const res = proposalWorkspace.quickReplace(projectPath, fileName, target, replacement, lineHint);
+    if (!res.ok) {
+      return { content: [{ type: "text", text: res.error || "Replace failed" }], structuredContent: res };
+    }
+    const proposedSuggestions = proposalTaste.proposeFromQuickReplace(target, replacement, fileName);
+    const activeDoc = proposalWorkspace.readFileWithDiff(projectPath, fileName);
+    const audit = proposalWorkspace.runAudit(projectPath, fileName, "auto");
+    const files = proposalWorkspace.listFiles(projectPath);
+    const tasteProfile = proposalTaste.load();
+    return {
+      content: [{ type: "text", text: `Replaced in ${fileName}` }],
+      structuredContent: { ok: true, activeDoc, audit, files, tasteProfile, proposedSuggestions },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_save_raw",
+  {
+    title: "Save Raw Markdown Edit",
+    inputSchema: { projectPath: z.string(), fileName: z.string(), content: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName, content }) => {
+    proposalWorkspace.saveRaw(projectPath, fileName, content);
+    const activeDoc = proposalWorkspace.readFileWithDiff(projectPath, fileName);
+    const audit = proposalWorkspace.runAudit(projectPath, fileName, "auto");
+    const files = proposalWorkspace.listFiles(projectPath);
+    return {
+      content: [{ type: "text", text: `Saved ${fileName}` }],
+      structuredContent: { ok: true, activeDoc, audit, files },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_accept_diff",
+  {
+    title: "Accept All Tracked Changes (Update Baseline)",
+    inputSchema: { projectPath: z.string(), fileName: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName }) => {
+    proposalWorkspace.acceptDiff(projectPath, fileName);
+    const activeDoc = proposalWorkspace.readFileWithDiff(projectPath, fileName);
+    const files = proposalWorkspace.listFiles(projectPath);
+    return {
+      content: [{ type: "text", text: `Accepted diff baseline for ${fileName}` }],
+      structuredContent: { ok: true, activeDoc, files },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_restore_snapshot",
+  {
+    title: "Revert File to Pre-Edit Snapshot",
+    inputSchema: { projectPath: z.string(), fileName: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName }) => {
+    const res = proposalWorkspace.restoreSnapshot(projectPath, fileName);
+    if (!res.ok) {
+      return { content: [{ type: "text", text: res.error || "Restore failed" }], structuredContent: res };
+    }
+    const activeDoc = proposalWorkspace.readFileWithDiff(projectPath, fileName);
+    const audit = proposalWorkspace.runAudit(projectPath, fileName, "auto");
+    const files = proposalWorkspace.listFiles(projectPath);
+    return {
+      content: [{ type: "text", text: `Reverted ${fileName} to snapshot` }],
+      structuredContent: { ok: true, activeDoc, audit, files },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_run_audit",
+  {
+    title: "Run Local 0-Token Anti-AI & 4-Pillar Audit",
+    inputSchema: { projectPath: z.string(), fileName: z.string(), register: z.string().optional() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName, register }) => {
+    const audit = proposalWorkspace.runAudit(projectPath, fileName, register || "auto");
+    return {
+      content: [{ type: "text", text: `Audit: ${audit.score}/100 (${audit.grade})` }],
+      structuredContent: { audit },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_run_parity",
+  {
+    title: "Run 8-Location / Multi-File Parity Check (0-Token)",
+    inputSchema: { projectPath: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath }) => {
+    const parity = proposalWorkspace.runParity(projectPath);
+    return {
+      content: [{ type: "text", text: `Parity check: ${parity.mismatchCount} mismatch(es) across ${parity.docs?.length || 0} files` }],
+      structuredContent: { parity },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_export_docx",
+  {
+    title: "Export Formal Monochrome OMML .docx (TH Sarabun New)",
+    inputSchema: { projectPath: z.string(), fileName: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, fileName }) => {
+    const exported = proposalWorkspace.exportDocx(projectPath, fileName);
+    return {
+      content: [{ type: "text", text: exported.ok ? `Exported ${exported.docxPath}` : "Export failed" }],
+      structuredContent: { exported },
+    };
+  }
+);
+
+server.registerTool(
+  "app_proposal_taste_decide",
+  {
+    title: "Approve or Dismiss Proposed Proposal Taste Rule",
+    inputSchema: { suggestionId: z.string(), approve: z.boolean() },
+    _meta: APP_ONLY,
+  },
+  async ({ suggestionId, approve }) => {
+    const tasteProfile = proposalTaste.decideSuggestion(suggestionId, approve);
+    return { content: [{ type: "text", text: approve ? "Approved taste rule" : "Dismissed taste suggestion" }], structuredContent: { tasteProfile } };
+  }
+);
+
+server.registerTool(
+  "app_proposal_taste_add_rule",
+  {
+    title: "Add Manual Proposal Taste Rule",
+    inputSchema: {
+      polarity: z.enum(["like", "dislike"]),
+      category: z.enum(["thai_phrasing", "structure", "statistics", "citations", "kku_style", "anti_ai", "custom"]),
+      summary: z.string().min(1),
+      fromPhrase: z.string().optional(),
+      toPhrase: z.string().optional(),
+    },
+    _meta: APP_ONLY,
+  },
+  async (args) => {
+    const tasteProfile = proposalTaste.addRule(args);
+    return { content: [{ type: "text", text: "Added proposal taste rule" }], structuredContent: { tasteProfile } };
+  }
+);
+
+server.registerTool(
+  "app_proposal_taste_toggle_rule",
+  {
+    title: "Toggle Proposal Taste Rule Active State",
+    inputSchema: { ruleId: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ ruleId }) => {
+    const tasteProfile = proposalTaste.toggleRule(ruleId);
+    return { content: [{ type: "text", text: "Toggled rule" }], structuredContent: { tasteProfile } };
+  }
+);
+
+server.registerTool(
+  "app_proposal_taste_delete_rule",
+  {
+    title: "Delete Proposal Taste Rule",
+    inputSchema: { ruleId: z.string() },
+    _meta: APP_ONLY,
+  },
+  async ({ ruleId }) => {
+    const tasteProfile = proposalTaste.deleteRule(ruleId);
+    return { content: [{ type: "text", text: "Deleted rule" }], structuredContent: { tasteProfile } };
+  }
+);
+
+server.registerTool(
+  "app_proposal_promote_antislop",
+  {
+    title: "Promote Phrase to Global Atlas Anti-Slop SSOT Lexicon",
+    inputSchema: { pattern: z.string().min(1), hint: z.string().optional() },
+    _meta: APP_ONLY,
+  },
+  async ({ pattern, hint }) => {
+    const res = proposalTaste.promoteToGlobalAntiSlop(pattern, hint || "");
+    return { content: [{ type: "text", text: res.ok ? `Promoted '${pattern}'` : res.output }], structuredContent: res };
   }
 );
 

@@ -4,19 +4,25 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:ui": "vite build --config ui/vite.config.ts",
+    "build:slide-ui": "vite build --config ui/vite.config.ts",
+    "build:proposal-ui": "vite build --config ui/vite.proposal.config.ts",
+    "build:ui": "npm run build:slide-ui && npm run build:proposal-ui",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/server.mjs --packages=external",
     "build": "npm run build:ui && npm run build:server"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^1.0.1",
     "@modelcontextprotocol/sdk": "^1.12.1",
+    "diff": "^10.0.1",
+    "katex": "^0.19.1",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "zod": "^3.25.0"
   },
   "devDependencies": {
+    "@types/diff": "^7.0.2",
+    "@types/katex": "^0.16.8",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
