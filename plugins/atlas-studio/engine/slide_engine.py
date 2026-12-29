@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -1927,6 +1928,80 @@ def export_notes_docx(spec_path: Path, out_docx: Path) -> Dict[str, Any]:
     return {"ok": True, "docx": str(out_docx), "slide_count": len(slides_spec), "total_duration": fmt_mmss(cur_sec)}
 
 
+def find_soffice() -> Optional[str]:
+    """Cross-platform LibreOffice (soffice) binary lookup for macOS, Windows & Linux."""
+    for env_key in ("LIBREOFFICE_PATH", "SOFFICE_PATH"):
+        val = os.environ.get(env_key, "").strip()
+        if val and os.path.exists(val):
+            return val
+
+    for name in ("soffice", "libreoffice"):
+        found = shutil.which(name)
+        if found:
+            return found
+
+    candidates: List[Path] = []
+    if sys.platform == "darwin":
+        candidates.append(Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"))
+    elif sys.platform == "win32":
+        pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        candidates.extend([
+            Path(pf) / "LibreOffice" / "program" / "soffice.exe",
+            Path(pf) / "LibreOffice" / "program" / "soffice.com",
+            Path(pf86) / "LibreOffice" / "program" / "soffice.exe",
+        ])
+        if local_app:
+            candidates.append(Path(local_app) / "Programs" / "LibreOffice" / "program" / "soffice.exe")
+    else:
+        candidates.extend([
+            Path("/usr/bin/soffice"),
+            Path("/usr/local/bin/soffice"),
+            Path("/snap/bin/libreoffice"),
+        ])
+
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return None
+
+
+def _run_soffice_to_pdf(soffice: str, pptx_path: Path, out_dir: Path) -> Tuple[bool, str]:
+    env = os.environ.copy()
+    if sys.platform != "win32":
+        fonts_conf = Path(__file__).resolve().parent / "fonts.conf"
+        if fonts_conf.exists():
+            env["FONTCONFIG_FILE"] = str(fonts_conf)
+
+    kwargs: Dict[str, Any] = {
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "env": env,
+        "timeout": 90,
+    }
+    if sys.platform == "win32" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+    proc = subprocess.run(
+        [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(pptx_path)],
+        **kwargs,
+    )
+    if proc.returncode != 0:
+        err = (proc.stderr or b"").decode("utf-8", errors="replace").strip()
+        out = (proc.stdout or b"").decode("utf-8", errors="replace").strip()
+        return False, err or out or f"LibreOffice exited with code {proc.returncode}"
+    return True, ""
+
+
+def _missing_soffice_msg() -> str:
+    if sys.platform == "win32":
+        return "LibreOffice not found. Install it on Windows via: winget install TheDocumentFoundation.LibreOffice (or set LIBREOFFICE_PATH)"
+    if sys.platform == "darwin":
+        return "LibreOffice not found. Install it on macOS via: brew install --cask libreoffice (or set LIBREOFFICE_PATH)"
+    return "LibreOffice not found. Install LibreOffice or set LIBREOFFICE_PATH."
+
+
 def render_pptx_to_pngs(
     pptx_path: Path,
     render_dir: Path,
@@ -1939,22 +2014,13 @@ def render_pptx_to_pngs(
         for old in render_dir.glob(pat):
             old.unlink()
 
-    soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-    if not os.path.exists(soffice):
-        raise FileNotFoundError(f"LibreOffice not found at {soffice}")
+    soffice = find_soffice()
+    if not soffice:
+        raise FileNotFoundError(_missing_soffice_msg())
 
-    env = os.environ.copy()
-    fonts_conf = Path(__file__).resolve().parent / "fonts.conf"
-    if fonts_conf.exists():
-        env["FONTCONFIG_FILE"] = str(fonts_conf)
-
-    subprocess.run(
-        [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(render_dir), str(pptx_path)],
-        check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env=env,
-    )
+    ok, err = _run_soffice_to_pdf(soffice, pptx_path, render_dir)
+    if not ok:
+        raise RuntimeError(f"LibreOffice conversion failed: {err}")
     pdf_path = render_dir / (pptx_path.stem + ".pdf")
     if not pdf_path.exists():
         raise FileNotFoundError(f"Expected rendered PDF not found: {pdf_path}")
@@ -2033,22 +2099,13 @@ def render_single_slide(spec_path: Path, slide_index: int, render_dir: Path, dpi
     tmp_pdf = render_dir / "_single_preview.pdf"
     prs.save(str(tmp_pptx))
 
-    soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-    if not os.path.exists(soffice):
-        return {"ok": False, "error": f"LibreOffice not found at {soffice}"}
+    soffice = find_soffice()
+    if not soffice:
+        return {"ok": False, "error": _missing_soffice_msg()}
 
-    env = os.environ.copy()
-    fonts_conf = Path(__file__).resolve().parent / "fonts.conf"
-    if fonts_conf.exists():
-        env["FONTCONFIG_FILE"] = str(fonts_conf)
-
-    subprocess.run(
-        [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(render_dir), str(tmp_pptx)],
-        check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        env=env,
-    )
+    ok, err = _run_soffice_to_pdf(soffice, tmp_pptx, render_dir)
+    if not ok:
+        return {"ok": False, "error": f"LibreOffice conversion failed: {err}"}
     if not tmp_pdf.exists():
         return {"ok": False, "error": "LibreOffice failed to generate single-slide preview PDF"}
 

@@ -1,0 +1,161 @@
+{
+  "seedVersion": "2026-12-27T08:35:00.000Z",
+  "rules": [
+    {
+      "id": "seed_open_canvas",
+      "polarity": "like",
+      "category": "layout",
+      "summary": "ชอบ Open Canvas โล่งๆ วางข้อความบนพื้นสะอาดข้างรูปใหญ่ แทนการตีกรอบการ์ดทุกจุดแบบ SaaS Bento",
+      "source": "seed_benchmark",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-18T16:35:00+07:00"
+    },
+    {
+      "id": "seed_mind_map_roadmap",
+      "polarity": "like",
+      "category": "structure",
+      "summary": "ชอบใช้ Native Editable Mind Map / Tree Roadmap นำทางภาพรวมและเน้นกิ่งที่กำลังพูดถึง",
+      "source": "seed_benchmark",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-18T16:35:00+07:00"
+    },
+    {
+      "id": "seed_one_idea_pacing",
+      "polarity": "like",
+      "category": "pacing",
+      "summary": "คุมจังหวะ 1 หน้า = 1 ประเด็น พร้อมหน้าคั่นบท (Section Divider) ยืดหยุ่น 25-45 หน้าได้ไม่ฝืนยัดแน่น",
+      "source": "seed_benchmark",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-18T16:35:00+07:00"
+    },
+    {
+      "id": "seed_mnemonic_pointers",
+      "polarity": "like",
+      "category": "teaching",
+      "summary": "ใช้กล่องเน้นสีและลูกศรชี้เฉพาะจุดจำ/สูตรจำสำคัญ 1-2 จุด (สไตล์กล่อง 3R 2T ชี้เข้าตาราง/รูป)",
+      "source": "seed_benchmark",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-18T16:35:00+07:00"
+    },
+    {
+      "id": "seed_no_boxitis_clipart",
+      "polarity": "dislike",
+      "category": "anti_ai",
+      "summary": "ไม่ชอบสไลด์กล่อง 4 ช่องซ้ำซากแบบ AI, คลิปอาร์ตการ์ตูน, รูป AI 3D พลาสติก, หรือภาพแคปฟอนต์เล็กอ่านไม่ออก",
+      "source": "seed_benchmark",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-18T16:35:00+07:00"
+    },
+    {
+      "id": "seed_notebooklm_hybrid",
+      "polarity": "like",
+      "category": "visuals",
+      "summary": "ชอบภาพสไตล์ NotebookLM / Nano Banana 2D ลายเส้นสะอาดไร้ตัวหนังสือ แล้ววางหัวข้อ/ลูกศร/Mind Map เป็น Native .pptx ทับให้แก้คำได้ 100%",
+      "source": "seed_benchmark",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-18T16:35:00+07:00"
+    },
+    {
+      "id": "seed_rule_3660c98e",
+      "polarity": "dislike",
+      "category": "layout",
+      "summary": "ไม่จำเป็นต้องใส่ Subtitle ซ้ำซ้อนเมื่อหัวข้อสไลด์ชัดเจนอยู่แล้ว",
+      "source": "seed_journal_club",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-19T13:32:47.399Z"
+    },
+    {
+      "id": "seed_rule_ad84375f",
+      "polarity": "dislike",
+      "category": "layout",
+      "summary": "ไม่ต้องใส่ Kicker (ป้ายข้อความเล็กเหนือหัวข้อสไลด์) เพื่อให้หัวสไลด์เรียบโล่งขึ้น",
+      "source": "seed_topic_lecture",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-25T17:34:17.402Z"
+    },
+    {
+      "id": "seed_rule_a1842246",
+      "polarity": "dislike",
+      "category": "layout",
+      "summary": "ไม่ต้องใส่แถบ Ref ท้ายสไลด์ในหน้าโครงสร้าง (ปก / Outline / Mind Map / หน้าคั่นบท)",
+      "source": "seed_topic_lecture",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-25T17:34:17.403Z"
+    },
+    {
+      "id": "seed_rule_f30662bf",
+      "polarity": "like",
+      "category": "visuals",
+      "summary": "ต้องสแกนหาภาพ/กราฟจากบทที่เกี่ยวข้องข้ามบทในตำราเดียวกันด้วย (เช่น DeLisa Ch. 2 เมื่อ Ch. 49 อ้างถึง) และห้ามใช้ภาพ ePub ความละเอียดต่ำ (<700px) หากตำราอีกเล่มมีผังเวกเตอร์คมชัดกว่า",
+      "source": "seed_topic_lecture",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-26T06:43:51.988Z"
+    },
+    {
+      "id": "seed_rule_27dd89df",
+      "polarity": "like",
+      "category": "teaching",
+      "summary": "สเกลทางคลินิกสำคัญ (เช่น Borg 6–20 RPE, CR-10) ต้องแสดงเป็นตารางตัวเลขหรือภาพสเกลเต็มรูปแบบ ไม่ย่อเหลือแค่ข้อความสรุปสั้นๆ",
+      "source": "seed_topic_lecture",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-26T06:43:51.991Z"
+    },
+    {
+      "id": "seed_rule_9a1e7eac",
+      "polarity": "like",
+      "category": "pacing",
+      "summary": "คุมความลึกเนื้อหาให้อยู่ในแกน PM&R R1 + สอบบอร์ด — ย้ายประเด็นเฉพาะทาง Sports Nutrition/Coaching หรือรายละเอียดนอกชื่อเรื่องไปเก็บไว้ใน Staff Q&A Trap แทนสไลด์หลัก",
+      "source": "seed_topic_lecture",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-26T06:43:51.991Z"
+    },
+    {
+      "id": "seed_rule_4d1b8f70",
+      "polarity": "like",
+      "category": "script",
+      "summary": "บทพูดภาษาอังกฤษสำหรับ Journal Club ให้ใช้ประโยคสั้น เข้าใจง่าย พูดคล่องปากแบบ Simple Spoken English (10–15 คำ/ประโยค) หลีกเลี่ยงศัพท์วิชาการยาวที่ออกเสียงยาก (เช่น interchangeably, subthreshold, discriminative, clinimetric, non-dermatomal) แต่คงตัวเลข ปี และเกณฑ์การแพทย์แม่นยำ 100%",
+      "source": "seed_journal_club",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-27T08:35:00.000Z"
+    },
+    {
+      "id": "seed_rule_5ffd396f",
+      "polarity": "like",
+      "category": "script",
+      "summary": "สำหรับส่วน Critical Appraisal (SANRA / CASP / NIH) ใน Journal Club ให้คงข้อความบนหน้าสไลด์เป็นภาษาอังกฤษ แต่เขียนบทพูด (Speaker Notes) เป็นภาษาไทยธรรมชาติสไตล์แพทย์ประจำบ้าน PM&R พูดหน้าห้อง Conference",
+      "source": "seed_journal_club",
+      "confidence": 1.0,
+      "active": true,
+      "createdAt": "2026-12-27T08:35:00.000Z"
+    }
+  ],
+  "voiceSamples": [
+    {
+      "id": "seed_voice_899cf763",
+      "lang": "en",
+      "projectName": "Journal Club Sample",
+      "excerpt": "Doctors often mix up these two terms, so let's separate them clearly. On the left, central sensitization is a mechanism inside the CNS. On the right, nociplastic pain is a clinical label. Simply put: CS is the mechanism, and nociplastic pain is the clinical group.",
+      "createdAt": "2026-12-27T08:35:00.000Z"
+    },
+    {
+      "id": "seed_voice_ddc2a36f",
+      "lang": "th",
+      "projectName": "Journal Club Sample",
+      "excerpt": "ในส่วนที่ 4 เรามาประเมินคุณภาพของเปเปอร์นี้กันครับ เนื่องจากเปเปอร์นี้เป็น Narrative Review เราจึงใช้แบบประเมินมาตรฐาน SANRA ของ Baethge ปี 2019 ซึ่งมี 6 ข้อ รวมเต็ม 12 คะแนนครับ",
+      "createdAt": "2026-12-27T08:35:00.000Z"
+    }
+  ]
+}

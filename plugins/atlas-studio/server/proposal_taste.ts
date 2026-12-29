@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { buildPythonArgs } from "./python_bin.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -322,27 +323,25 @@ export class ProposalTasteStore {
       .slice(0, 24) || "term";
     const id = `th_studio_${slug}_${Date.now().toString(36).slice(-4)}`;
     try {
-      const out = execFileSync(
-        "python3",
-        [
-          cliPath,
-          "add",
-          "--group",
-          "thai_structural_tells",
-          "--id",
-          id,
-          "--pattern",
-          pattern.trim(),
-          "--match-type",
-          "literal",
-          "--severity",
-          "style_polish",
-          "--registers",
-          "clinical_academic",
-          "--hint",
-          hint.trim() || "เกลาสำนวนให้เป็นภาษาแพทย์ไทยธรรมชาติ",
-        ],
-        { encoding: "utf-8", timeout: 10000 }
+      const py = buildPythonArgs([
+        cliPath,
+        "add",
+        "--group",
+        "thai_structural_tells",
+        "--id",
+        id,
+        "--pattern",
+        pattern.trim(),
+        "--match-type",
+        "literal",
+        "--severity",
+        "style_polish",
+        "--registers",
+        "clinical_academic",
+        "--hint",
+        hint.trim() || "เกลาสำนวนให้เป็นภาษาแพทย์ไทยธรรมชาติ",
+      ]);
+      const out = execFileSync(py.bin, py.args, { encoding: "utf-8", timeout: 10000, windowsHide: true }
       );
       return { ok: true, output: out.trim() };
     } catch (err: any) {

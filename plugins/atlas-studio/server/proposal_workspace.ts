@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { buildPythonArgs } from "./python_bin.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -96,10 +97,9 @@ export class ProposalWorkspaceManager {
   registerCustomPath(projectPath: string): void {
     const abs = path.resolve(projectPath);
     if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) return;
-    const cur = this.getCustomPaths();
-    if (!cur.includes(abs)) {
-      fs.writeFileSync(this.registryPath, JSON.stringify({ paths: [abs, ...cur] }, null, 2), "utf-8");
-    }
+    const cur = this.getCustomPaths().map((p) => path.resolve(p));
+    const next = [abs, ...cur.filter((p) => p !== abs)];
+    fs.writeFileSync(this.registryPath, JSON.stringify({ paths: next }, null, 2), "utf-8");
   }
 
   private studioMetaDir(projectPath: string): string {
@@ -108,26 +108,47 @@ export class ProposalWorkspaceManager {
     return dir;
   }
 
+  private hasAnyMarkdown(dir: string): boolean {
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;
+    return fs.readdirSync(dir).some((f) => f.endsWith(".md") && !f.toLowerCase().includes("audit_report"));
+  }
+
   private isCandidateDir(dir: string): boolean {
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".md") && !f.toLowerCase().includes("audit_report"));
-    return files.some((f) => /protocol|manuscript|proposal|pis|crf|sub01|^sot/i.test(f));
+    // Match real proposal/IRB/manuscript drafts only — never generic 6-Pillar SOT.md or standalone CRF instrument folders
+    return files.some((f) => /(?:^|[_-])(protocol|manuscript|proposal|pis[_-]?icf|sub[_-]?01)/i.test(f));
+  }
+
+  private isIgnoredFolderName(name: string): boolean {
+    const low = name.toLowerCase();
+    return (
+      name === "Atlas_Studio" ||
+      name.startsWith(".") ||
+      name.startsWith("_") ||
+      low.startsWith("archive") ||
+      low === "instruments" ||
+      low === "notebooklm_bundle" ||
+      low === "audit_buffer" ||
+      low === "node_modules"
+    );
   }
 
   listProjects(): ProposalProjectSummary[] {
+    const customPaths = this.getCustomPaths().map((p) => path.resolve(p));
     const found = new Set<string>();
-    for (const p of this.getCustomPaths()) {
-      if (this.isCandidateDir(p)) found.add(path.resolve(p));
+    for (const p of customPaths) {
+      if (this.hasAnyMarkdown(p)) found.add(p);
     }
 
     if (fs.existsSync(this.projectsRoot)) {
       for (const entry of fs.readdirSync(this.projectsRoot, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name === "Atlas_Studio" || entry.name.startsWith(".")) continue;
+        if (!entry.isDirectory() || this.isIgnoredFolderName(entry.name)) continue;
         const p1 = path.join(this.projectsRoot, entry.name);
         if (this.isCandidateDir(p1)) found.add(path.resolve(p1));
         try {
           for (const sub of fs.readdirSync(p1, { withFileTypes: true })) {
-            if (!sub.isDirectory() || sub.name.startsWith(".") || sub.name.startsWith("archive")) continue;
+            if (!sub.isDirectory() || this.isIgnoredFolderName(sub.name)) continue;
             const p2 = path.join(p1, sub.name);
             if (this.isCandidateDir(p2)) found.add(path.resolve(p2));
           }
@@ -155,11 +176,12 @@ export class ProposalWorkspaceManager {
       });
     }
 
-    // Prioritize proposal_option_e_plus, then most recently updated
+    // Prioritize most recently opened project in registry, then most recently modified
+    const mruPath = customPaths[0] || "";
     list.sort((a, b) => {
-      const aOpt = a.path.includes("proposal_option_e_plus") ? 1 : 0;
-      const bOpt = b.path.includes("proposal_option_e_plus") ? 1 : 0;
-      if (aOpt !== bOpt) return bOpt - aOpt;
+      const aMru = a.path === mruPath ? 1 : 0;
+      const bMru = b.path === mruPath ? 1 : 0;
+      if (aMru !== bMru) return bMru - aMru;
       return b.updatedAt.localeCompare(a.updatedAt);
     });
     return list;
@@ -400,20 +422,24 @@ export class ProposalWorkspaceManager {
   // Python engine runners
   runAudit(projectPath: string, fileName: string, register = "auto") {
     const full = this.resolveSafeFile(projectPath, fileName);
-    const out = execFileSync(
-      "python3",
-      [this.enginePath, "audit", "--doc", full, "--register", register],
-      { encoding: "utf-8", timeout: 25000, maxBuffer: 10 * 1024 * 1024 }
-    );
+    const py = buildPythonArgs([this.enginePath, "audit", "--doc", full, "--register", register]);
+    const out = execFileSync(py.bin, py.args, {
+      encoding: "utf-8",
+      timeout: 25000,
+      maxBuffer: 10 * 1024 * 1024,
+      windowsHide: true,
+    });
     return JSON.parse(out);
   }
 
   runParity(projectPath: string) {
-    const out = execFileSync(
-      "python3",
-      [this.enginePath, "parity", "--project-dir", projectPath],
-      { encoding: "utf-8", timeout: 20000, maxBuffer: 5 * 1024 * 1024 }
-    );
+    const py = buildPythonArgs([this.enginePath, "parity", "--project-dir", projectPath]);
+    const out = execFileSync(py.bin, py.args, {
+      encoding: "utf-8",
+      timeout: 20000,
+      maxBuffer: 5 * 1024 * 1024,
+      windowsHide: true,
+    });
     return JSON.parse(out);
   }
 

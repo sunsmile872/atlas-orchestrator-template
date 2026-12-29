@@ -132,6 +132,7 @@ export default function App() {
   const [showStep2Outline, setShowStep2Outline] = useState(false);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+  const [pdfLocalPathInput, setPdfLocalPathInput] = useState("");
 
   // Pin & Script comment composer (Step 3)
   const [draftPin, setDraftPin] = useState<{ xPct: number; yPct: number } | null>(null);
@@ -182,6 +183,7 @@ export default function App() {
   const [vBriefDraft, setVBriefDraft] = useState("");
   const [step2PreviewMode, setStep2PreviewMode] = useState<"png" | "wireframe">("png");
   const [step2RenderingOne, setStep2RenderingOne] = useState(false);
+  const [slidePreviewError, setSlidePreviewError] = useState<string | null>(null);
 
   const callTool = useCallback(async (name: string, args: Record<string, any> = {}) => {
     const app = appRef.current;
@@ -389,7 +391,19 @@ export default function App() {
   };
 
   const showProposals = (sugs?: TasteSuggestion[]) => {
-    if (sugs && sugs.length > 0) setProposedSuggestions(sugs);
+    if (!sugs || sugs.length === 0) return;
+    setProposedSuggestions((prev) => {
+      const seen = new Set(prev.map((x) => x.summary.trim().toLowerCase()));
+      const merged = [...prev];
+      for (const s of sugs) {
+        const key = s.summary.trim().toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.unshift(s);
+        }
+      }
+      return merged.slice(0, 4);
+    });
   };
 
   const handleSelectProject = async (projPath: string) => {
@@ -593,6 +607,7 @@ export default function App() {
   const renderCurrentSlideFast = async (nextSpec: any, historyLabel: string) => {
     if (!activeProject) return;
     setStep2RenderingOne(true);
+    setSlidePreviewError(null);
     try {
       const res = await callTool("app_render_single_slide", {
         projectPath: activeProject.projectPath,
@@ -601,28 +616,48 @@ export default function App() {
         historyLabel,
       });
       if (res?.activeProject) setActiveProject(res.activeProject);
+      if (res?.tasteProfile) setTasteProfile(res.tasteProfile);
+      showProposals(res?.proposedSuggestions);
       if (res?.ok && res?.dataUri) {
         setSlideImgUri(res.dataUri);
+        setSlidePreviewError(null);
+        setStep2PreviewMode("png");
       } else {
+        const errText = res?.error || "ไม่สามารถเรนเดอร์ภาพพรีวิวได้ (ตรวจสอบการติดตั้ง LibreOffice และ PyMuPDF)";
+        setSlidePreviewError(errText);
+        setBanner(`⚠️ พรีวิวภาพจริงไม่สำเร็จ: ${errText}`);
         setRenderBust((b) => b + 1);
       }
-      setStep2PreviewMode("png");
-    } catch {
-      // Fallback on pre-v3.4 daemon: save + build (or build directly if already saved)
-      if (nextSpec) {
-        const res = await callTool("app_save_slide_edit", {
-          projectPath: activeProject.projectPath,
-          deckSpec: nextSpec,
-          editedSlideIndex: slideIdx,
-          rebuild: true,
-        });
-        if (res?.activeProject) setActiveProject(res.activeProject);
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      // Fallback on pre-v3.4 daemon: only if the tool itself does not exist
+      if (/unknown tool|not found/i.test(msg)) {
+        try {
+          if (nextSpec) {
+            const res = await callTool("app_save_slide_edit", {
+              projectPath: activeProject.projectPath,
+              deckSpec: nextSpec,
+              editedSlideIndex: slideIdx,
+              rebuild: true,
+            });
+            if (res?.activeProject) setActiveProject(res.activeProject);
+            if (res?.tasteProfile) setTasteProfile(res.tasteProfile);
+            showProposals(res?.proposedSuggestions);
+          } else {
+            const res = await callTool("app_build_deck", { projectPath: activeProject.projectPath });
+            if (res?.activeProject) setActiveProject(res.activeProject);
+          }
+          setRenderBust((b) => b + 1);
+          setStep2PreviewMode("png");
+        } catch (fallbackErr: any) {
+          const fbMsg = fallbackErr?.message || String(fallbackErr);
+          setSlidePreviewError(fbMsg);
+          setBanner(`⚠️ พรีวิวภาพจริงไม่สำเร็จ: ${fbMsg}`);
+        }
       } else {
-        const res = await callTool("app_build_deck", { projectPath: activeProject.projectPath });
-        if (res?.activeProject) setActiveProject(res.activeProject);
+        setSlidePreviewError(msg);
+        setBanner(`⚠️ พรีวิวภาพจริงไม่สำเร็จ: ${msg}`);
       }
-      setRenderBust((b) => b + 1);
-      setStep2PreviewMode("png");
     } finally {
       setStep2RenderingOne(false);
     }
@@ -648,6 +683,8 @@ export default function App() {
           rebuild: false,
         });
         if (res?.activeProject) setActiveProject(res.activeProject);
+        if (res?.tasteProfile) setTasteProfile(res.tasteProfile);
+        showProposals(res?.proposedSuggestions);
         setBanner(`⚠️ ${adapted.note}`);
       } finally {
         setBusyMsg(null);
@@ -743,6 +780,8 @@ export default function App() {
     try {
       const res = await callTool("app_save_slide_edit", { projectPath: activeProject.projectPath, deckSpec: nextSpec, rebuild: rebuildNow });
       setActiveProject(res.activeProject);
+      if (res?.tasteProfile) setTasteProfile(res.tasteProfile);
+      showProposals(res?.proposedSuggestions);
       if (rebuildNow) setRenderBust((b) => b + 1);
     } finally {
       setBusyMsg(null);
@@ -788,15 +827,22 @@ export default function App() {
   };
 
   const handleUploadReferencePdfs = async (files: FileList | null) => {
-    if (!files || !activeProject) return;
+    if (!files || files.length === 0 || !activeProject) return;
     setBusyMsg("กำลังบันทึกไฟล์ PDF ตำรา/เปเปอร์เข้าโปรเจกต์...");
+    const added: string[] = [];
+    const skippedTooBig: string[] = [];
+    const MAX_INLINE_BYTES = 20 * 1024 * 1024; // 20 MB guard for MCP stdio JSON-RPC
     try {
       for (const f of Array.from(files)) {
         if (!f.name.toLowerCase().endsWith(".pdf")) continue;
+        if (f.size > MAX_INLINE_BYTES) {
+          skippedTooBig.push(`${f.name} (${(f.size / (1024 * 1024)).toFixed(1)} MB)`);
+          continue;
+        }
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result));
-          reader.onerror = reject;
+          reader.onerror = () => reject(new Error(`อ่านไฟล์ ${f.name} ไม่สำเร็จ`));
           reader.readAsDataURL(f);
         });
         const res = await callTool("app_upload_reference_pdf", {
@@ -805,23 +851,55 @@ export default function App() {
           base64Data: dataUrl,
           mode: setupMode,
         });
-        setActiveProject(res.activeProject);
+        if (res?.activeProject) setActiveProject(res.activeProject);
+        added.push(f.name);
       }
-      setBanner("เพิ่มไฟล์ PDF เข้าโฟลเดอร์อ้างอิงเรียบร้อยแล้ว!");
+      if (skippedTooBig.length > 0) {
+        setBanner(
+          `⚠️ ไฟล์ใหญ่เกิน 20 MB (${skippedTooBig.join(", ")}) — กรุณาใช้ช่อง "วาง path ไฟล์ PDF ในเครื่อง" ด้านล่างแทน (ไม่จำกัดขนาด)` +
+          (added.length > 0 ? ` • อัพโหลดสำเร็จแล้ว: ${added.join(", ")}` : "")
+        );
+      } else if (added.length > 0) {
+        setBanner(`เพิ่มไฟล์ PDF สำเร็จ (${added.length} ไฟล์): ${added.join(", ")}`);
+      } else {
+        setBanner("กรุณาเลือกไฟล์นามสกุล .pdf เท่านั้น");
+      }
+    } catch (err: any) {
+      setBanner(`❌ อัพโหลด PDF ไม่สำเร็จ: ${err?.message || String(err)} — ลองใช้ช่องวาง path ไฟล์ในเครื่องด้านล่างแทนได้ครับ`);
+    } finally {
+      setBusyMsg(null);
+      if (pdfInputRef.current) pdfInputRef.current.value = "";
+    }
+  };
+
+  const handleImportPdfByPath = async () => {
+    if (!activeProject || !pdfLocalPathInput.trim()) return;
+    setBusyMsg("กำลังคัดลอกไฟล์ PDF จากเครื่องเข้าโปรเจกต์...");
+    try {
+      const res = await callTool("app_import_reference_pdf_path", {
+        projectPath: activeProject.projectPath,
+        sourcePath: pdfLocalPathInput.trim(),
+        mode: setupMode,
+      });
+      if (res?.activeProject) setActiveProject(res.activeProject);
+      setPdfLocalPathInput("");
+      setBanner(`เพิ่มไฟล์ PDF จากเครื่องสำเร็จ: ${res?.uploaded?.filename || ""}`);
+    } catch (err: any) {
+      setBanner(`❌ นำเข้า PDF จาก path ไม่สำเร็จ: ${err?.message || String(err)}`);
     } finally {
       setBusyMsg(null);
     }
   };
 
   const handleUploadAssetFiles = async (files: FileList | null) => {
-    if (!files || !activeProject) return;
+    if (!files || files.length === 0 || !activeProject) return;
     setBusyMsg("กำลังนำเข้าและ Auto-Crop ไฟล์ภาพ / NotebookLM PDF...");
     try {
       for (const f of Array.from(files)) {
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result));
-          reader.onerror = reject;
+          reader.onerror = () => reject(new Error(`อ่านไฟล์ ${f.name} ไม่สำเร็จ`));
           reader.readAsDataURL(f);
         });
         const res = await callTool("app_upload_asset", {
@@ -830,11 +908,14 @@ export default function App() {
           base64Data: dataUrl,
           autoCrop: true,
         });
-        setActiveProject(res.activeProject);
+        if (res?.activeProject) setActiveProject(res.activeProject);
       }
       setBanner("นำเข้าไฟล์ลงคลังภาพเรียบร้อยแล้ว!");
+    } catch (err: any) {
+      setBanner(`❌ นำเข้าไฟล์ไม่สำเร็จ: ${err?.message || String(err)}`);
     } finally {
       setBusyMsg(null);
+      if (assetInputRef.current) assetInputRef.current.value = "";
     }
   };
 
@@ -2076,6 +2157,15 @@ export default function App() {
 
             <div className="panel">
               <div className="panel-title">3. ไฟล์ PDF ตำรา / เปเปอร์อ้างอิง ({activeProject.pdfs.length} ไฟล์)</div>
+              <input
+                ref={pdfInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                multiple
+                style={{ display: "none" }}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => handleUploadReferencePdfs(e.target.files)}
+              />
               <div
                 className={`dropzone ${isDraggingPdf ? "dragging" : ""}`}
                 onClick={() => pdfInputRef.current?.click()}
@@ -2084,9 +2174,24 @@ export default function App() {
                 onDrop={(e) => { e.preventDefault(); setIsDraggingPdf(false); handleUploadReferencePdfs(e.dataTransfer.files); }}
               >
                 <Upload size={16} style={{ marginBottom: 4 }} />
-                <div style={{ fontWeight: 600 }}>ลากวางไฟล์ PDF ตำรา / เปเปอร์ที่นี่</div>
-                <div className="muted">บันทึกเข้า {setupMode === "jc" ? "./source/" : "./textbook reference/"} อัตโนมัติ</div>
-                <input ref={pdfInputRef} type="file" accept=".pdf" multiple style={{ display: "none" }} onChange={(e) => handleUploadReferencePdfs(e.target.files)} />
+                <div style={{ fontWeight: 600 }}>คลิกหรือลากวางไฟล์ PDF ตำรา / เปเปอร์ที่นี่</div>
+                <div className="muted">บันทึกเข้า {setupMode === "jc" ? "./source/" : "./textbook reference/"} อัตโนมัติ (แนะนำ &le; 20 MB)</div>
+              </div>
+              <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                <input
+                  className="input"
+                  style={{ flex: 1 }}
+                  value={pdfLocalPathInput}
+                  onChange={(e) => setPdfLocalPathInput(e.target.value)}
+                  placeholder="ไฟล์ใหญ่ > 20 MB? วาง path PDF ในเครื่องที่นี่ เช่น C:\Books\Braddom.pdf หรือ ~/Documents/paper.pdf"
+                />
+                <button
+                  className="btn btn-sm"
+                  disabled={!pdfLocalPathInput.trim() || Boolean(busyMsg)}
+                  onClick={handleImportPdfByPath}
+                >
+                  นำเข้าจาก Path
+                </button>
               </div>
               {activeProject.pdfs.length > 0 && (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -2336,14 +2441,26 @@ export default function App() {
                   ) : slideImgUri ? (
                     <img src={slideImgUri} alt={`Slide ${slideIdx}`} className="step2-stage-img" />
                   ) : (
-                    <div className="stage-placeholder" style={{ gap: 8 }}>
-                      <div>ยังไม่มีภาพเรนเดอร์ของหน้านี้</div>
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => renderCurrentSlideFast(activeProject.deckSpec, `พรีวิว Slide ${String(slideIdx).padStart(2, "0")}`)}
-                      >
-                        🖼️ วาดภาพพรีวิวหน้านี้เลย (~1.5 วิ • 0 Token)
-                      </button>
+                    <div className="stage-placeholder" style={{ gap: 8, padding: 14, textAlign: "center" }}>
+                      <div>{slidePreviewError ? "⚠️ เรนเดอร์ภาพพรีวิวไม่สำเร็จ" : "ยังไม่มีภาพเรนเดอร์ของหน้านี้"}</div>
+                      {slidePreviewError && (
+                        <div className="muted" style={{ fontSize: 11, maxWidth: 460, color: "var(--danger, #b42318)" }}>
+                          {slidePreviewError}
+                        </div>
+                      )}
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => renderCurrentSlideFast(activeProject.deckSpec, `พรีวิว Slide ${String(slideIdx).padStart(2, "0")}`)}
+                        >
+                          🖼️ {slidePreviewError ? "ลองเรนเดอร์อีกครั้ง" : "วาดภาพพรีวิวหน้านี้เลย (~1.5 วิ • 0 Token)"}
+                        </button>
+                        {slidePreviewError && (
+                          <button className="btn btn-sm" onClick={() => setStep2PreviewMode("wireframe")}>
+                            📐 ดูโครงร่างแทน
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2456,6 +2573,15 @@ export default function App() {
               {/* NotebookLM / Local Asset Dropzone & Existing Assets */}
               {(currentSlide.visual_source === "notebooklm" || currentSlide.visual_source === "textbook") && (
                 <>
+                  <input
+                    ref={assetInputRef}
+                    type="file"
+                    accept="image/*,.pdf"
+                    multiple
+                    style={{ display: "none" }}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => handleUploadAssetFiles(e.target.files)}
+                  />
                   <div
                     className={`dropzone ${isDraggingAsset ? "dragging" : ""}`}
                     onClick={() => assetInputRef.current?.click()}
@@ -2464,8 +2590,7 @@ export default function App() {
                     onDrop={(e) => { e.preventDefault(); setIsDraggingAsset(false); handleUploadAssetFiles(e.dataTransfer.files); }}
                   >
                     <Upload size={14} style={{ marginBottom: 2 }} />
-                    <div style={{ fontWeight: 600, fontSize: 12 }}>ลากวางรูป / NotebookLM PNG หรือ PDF ที่นี่</div>
-                    <input ref={assetInputRef} type="file" accept="image/*,.pdf" multiple style={{ display: "none" }} onChange={(e) => handleUploadAssetFiles(e.target.files)} />
+                    <div style={{ fontWeight: 600, fontSize: 12 }}>คลิกหรือลากวางรูป / NotebookLM PNG หรือ PDF ที่นี่</div>
                   </div>
                   {activeProject.pdfs.length > 0 && currentSlide.visual_source === "textbook" && (
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 5, alignItems: "center" }}>

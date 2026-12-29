@@ -33,7 +33,7 @@ const SLIDE_APP_URI = "ui://atlas-studio/slide-studio.html";
 const PROPOSAL_APP_URI = "ui://atlas-studio/proposal-studio.html";
 
 const workspace = new WorkspaceManager(STUDIO_ROOT, DATA_ROOT);
-const tasteStore = new TasteMemoryStore(DATA_ROOT);
+const tasteStore = new TasteMemoryStore(DATA_ROOT, STUDIO_ROOT);
 const proposalWorkspace = new ProposalWorkspaceManager(STUDIO_ROOT);
 const proposalTaste = new ProposalTasteStore(DATA_ROOT);
 
@@ -421,14 +421,25 @@ server.registerTool(
       : "แก้ไขสไลด์";
     workspace.saveDeckSpec(projectPath, deckSpec, editLabel);
 
-    const proposedSuggestions: TasteSuggestion[] =
-      beforeSlide && afterSlide
-        ? tasteStore.analyzeSlideEditDiff({
-            beforeSlide,
-            afterSlide,
-            projectName: path.basename(projectPath),
-          })
-        : [];
+    const proposedSuggestions: TasteSuggestion[] = [];
+    if (beforeSlide && afterSlide) {
+      proposedSuggestions.push(
+        ...tasteStore.analyzeSlideEditDiff({
+          beforeSlide,
+          afterSlide,
+          projectName: path.basename(projectPath),
+        })
+      );
+    }
+    if (prevLoaded.deckSpec?.theme && deckSpec?.theme && prevLoaded.deckSpec.theme !== deckSpec.theme) {
+      proposedSuggestions.push(
+        ...tasteStore.analyzeThemeChange({
+          beforeTheme: prevLoaded.deckSpec.theme,
+          afterTheme: deckSpec.theme,
+          projectName: path.basename(projectPath),
+        })
+      );
+    }
 
     let buildRes: any = null;
     if (rebuild) {
@@ -494,22 +505,36 @@ server.registerTool(
     _meta: APP_ONLY,
   },
   async ({ projectPath, slideIndex, deckSpec, historyLabel }) => {
+    let proposedSuggestions: TasteSuggestion[] = [];
     if (deckSpec) {
+      const prevLoaded = workspace.loadProjectFull(projectPath);
+      const beforeSlide = prevLoaded.deckSpec?.slides ? prevLoaded.deckSpec.slides[slideIndex - 1] : null;
+      const afterSlide = deckSpec?.slides ? deckSpec.slides[slideIndex - 1] : null;
       workspace.saveDeckSpec(
         projectPath,
         deckSpec,
         historyLabel || `สลับ Layout / พรีวิว Slide ${String(slideIndex).padStart(2, "0")}`
       );
+      if (beforeSlide && afterSlide) {
+        proposedSuggestions = tasteStore.analyzeSlideEditDiff({
+          beforeSlide,
+          afterSlide,
+          projectName: path.basename(projectPath),
+        });
+      }
     }
     const renderRes = await workspace.renderSingleSlide(projectPath, slideIndex);
     const img = workspace.getSlideImageDataUri(projectPath, slideIndex, renderRes.slide_id);
     const activeProject = workspace.loadProjectFull(projectPath);
+    const tasteProfile = tasteStore.load();
     return {
       content: [{ type: "text", text: renderRes.ok ? `Rendered Slide ${slideIndex}` : renderRes.error || "failed" }],
       structuredContent: {
         ok: renderRes.ok && img.ok,
         dataUri: img.dataUri,
         activeProject,
+        tasteProfile,
+        proposedSuggestions,
         layoutWarnings: renderRes.layout_warnings || [],
         error: renderRes.error || img.error,
       },
@@ -736,6 +761,20 @@ server.registerTool(
     const uploaded = await workspace.uploadReferencePdf(projectPath, filename, base64Data, mode || "topic");
     const refreshed = workspace.loadProjectFull(projectPath);
     return { content: [{ type: "text", text: `Saved PDF ${uploaded.filename}` }], structuredContent: { uploaded, activeProject: refreshed } };
+  }
+);
+
+server.registerTool(
+  "app_import_reference_pdf_path",
+  {
+    title: "Import Reference PDF from Local File Path (No Base64 Limit)",
+    inputSchema: { projectPath: z.string(), sourcePath: z.string(), mode: z.string().optional() },
+    _meta: APP_ONLY,
+  },
+  async ({ projectPath, sourcePath, mode }) => {
+    const uploaded = workspace.importReferencePdfFromPath(projectPath, sourcePath, mode || "topic");
+    const refreshed = workspace.loadProjectFull(projectPath);
+    return { content: [{ type: "text", text: `Imported PDF ${uploaded.filename}` }], structuredContent: { uploaded, activeProject: refreshed } };
   }
 );
 

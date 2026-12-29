@@ -3,6 +3,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { scanDeckHygiene } from "./hygiene.js";
+import { buildPythonArgs } from "./python_bin.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -910,7 +911,7 @@ export class WorkspaceManager {
     const outPptx = path.join(studioDir, "output", `${safeTitle}.pptx`);
     const renderDir = path.join(studioDir, "renders");
 
-    const { stdout } = await execFileAsync("python3", [
+    const pyBuild = buildPythonArgs([
       this.engineScript,
       "build",
       "--spec",
@@ -919,7 +920,8 @@ export class WorkspaceManager {
       outPptx,
       "--render-dir",
       renderDir,
-    ], { maxBuffer: 10 * 1024 * 1024 });
+    ]);
+    const { stdout } = await execFileAsync(pyBuild.bin, pyBuild.args, { maxBuffer: 10 * 1024 * 1024, windowsHide: true });
 
     return JSON.parse(stdout.trim());
   }
@@ -931,7 +933,7 @@ export class WorkspaceManager {
       throw new Error("No .studio/deck_spec.json found in this project.");
     }
     const renderDir = path.join(studioDir, "renders");
-    const { stdout } = await execFileAsync("python3", [
+    const pyOne = buildPythonArgs([
       this.engineScript,
       "render-one",
       "--spec",
@@ -940,7 +942,8 @@ export class WorkspaceManager {
       String(slideIndex),
       "--render-dir",
       renderDir,
-    ], { maxBuffer: 10 * 1024 * 1024 });
+    ]);
+    const { stdout } = await execFileAsync(pyOne.bin, pyOne.args, { maxBuffer: 10 * 1024 * 1024, windowsHide: true });
     return JSON.parse(stdout.trim());
   }
 
@@ -1001,7 +1004,7 @@ export class WorkspaceManager {
     fs.writeFileSync(rawPath, Buffer.from(rawBase64, "base64"));
 
     if (cleanName.toLowerCase().endsWith(".pdf")) {
-      const { stdout } = await execFileAsync("python3", [
+      const pyPdf = buildPythonArgs([
         this.assetScript,
         "pdf-page",
         "--pdf",
@@ -1011,12 +1014,13 @@ export class WorkspaceManager {
         "--page",
         "1",
       ]);
+      const { stdout } = await execFileAsync(pyPdf.bin, pyPdf.args, { windowsHide: true });
       const parsed = JSON.parse(stdout.trim());
       return { ok: true, filename: parsed.filename, path: parsed.output, fromPdf: true };
     }
 
     if (autoCrop && /\.(png|jpg|jpeg|webp)$/i.test(cleanName)) {
-      const { stdout } = await execFileAsync("python3", [
+      const pyCrop = buildPythonArgs([
         this.assetScript,
         "crop",
         "--input",
@@ -1024,6 +1028,7 @@ export class WorkspaceManager {
         "--out",
         rawPath,
       ]);
+      const { stdout } = await execFileAsync(pyCrop.bin, pyCrop.args, { windowsHide: true });
       const parsed = JSON.parse(stdout.trim());
       return { ok: true, filename: cleanName, path: rawPath, cropped: true, details: parsed };
     }
@@ -1042,6 +1047,27 @@ export class WorkspaceManager {
     return { ok: true, filename: cleanName, path: targetPath, folder: subDir };
   }
 
+  importReferencePdfFromPath(projectDir: string, sourcePath: string, mode = "topic"): any {
+    const cleaned = sourcePath.trim().replace(/^["']|["']$/g, "");
+    if (!cleaned) throw new Error("กรุณาระบุ path ไฟล์ PDF");
+    const resolved = path.resolve(cleaned);
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+      throw new Error(`ไม่พบไฟล์ PDF ที่: ${resolved}`);
+    }
+    if (!resolved.toLowerCase().endsWith(".pdf")) {
+      throw new Error("รองรับเฉพาะไฟล์ .pdf เท่านั้น");
+    }
+    const subDir = mode === "jc" ? "source" : "textbook reference";
+    const targetDir = path.join(projectDir, subDir);
+    fs.mkdirSync(targetDir, { recursive: true });
+    const cleanName = path.basename(resolved).replace(/[^a-zA-Z0-9._\-\u0E00-\u0E7F ]/g, "_");
+    const targetPath = path.join(targetDir, cleanName);
+    if (path.resolve(targetPath) !== resolved) {
+      fs.copyFileSync(resolved, targetPath);
+    }
+    return { ok: true, filename: cleanName, path: targetPath, folder: subDir };
+  }
+
   async exportNotesDocx(projectDir: string): Promise<any> {
     const studioDir = path.join(projectDir, ".studio");
     const specPath = path.join(studioDir, "deck_spec.json");
@@ -1049,7 +1075,7 @@ export class WorkspaceManager {
       throw new Error("No .studio/deck_spec.json found in this project.");
     }
     const outDocx = path.join(studioDir, "output", "PRESENTER_NOTES_MASTER.docx");
-    const { stdout } = await execFileAsync("python3", [
+    const pyDocx = buildPythonArgs([
       this.engineScript,
       "export-notes-docx",
       "--spec",
@@ -1057,6 +1083,7 @@ export class WorkspaceManager {
       "--out",
       outDocx,
     ]);
+    const { stdout } = await execFileAsync(pyDocx.bin, pyDocx.args, { windowsHide: true });
     return JSON.parse(stdout.trim());
   }
 
@@ -1070,7 +1097,7 @@ export class WorkspaceManager {
     if (!fs.existsSync(assetPath)) {
       return { ok: false, error: `Asset not found: ${safeName}` };
     }
-    const { stdout } = await execFileAsync("python3", [
+    const pyNudge = buildPythonArgs([
       this.assetScript,
       "nudge-crop",
       "--asset",
@@ -1083,14 +1110,15 @@ export class WorkspaceManager {
       String(deltas.left || 0),
       "--right",
       String(deltas.right || 0),
-    ], { maxBuffer: 10 * 1024 * 1024 });
+    ]);
+    const { stdout } = await execFileAsync(pyNudge.bin, pyNudge.args, { maxBuffer: 10 * 1024 * 1024, windowsHide: true });
     return JSON.parse(stdout.trim());
   }
 
   async extractPdfFigures(projectDir: string, pdfPath: string, maxFigures = 20): Promise<any> {
     const assetsDir = path.join(projectDir, ".studio", "assets");
     fs.mkdirSync(assetsDir, { recursive: true });
-    const { stdout } = await execFileAsync("python3", [
+    const pyExtract = buildPythonArgs([
       this.assetScript,
       "extract-pdf",
       "--pdf",
@@ -1099,7 +1127,8 @@ export class WorkspaceManager {
       assetsDir,
       "--max",
       String(maxFigures),
-    ], { maxBuffer: 10 * 1024 * 1024 });
+    ]);
+    const { stdout } = await execFileAsync(pyExtract.bin, pyExtract.args, { maxBuffer: 10 * 1024 * 1024, windowsHide: true });
     return JSON.parse(stdout.trim());
   }
 
@@ -1116,7 +1145,8 @@ export class WorkspaceManager {
       String(maxPagesPerBook),
       "--summary-only",
     ];
-    const { stdout } = await execFileAsync("python3", args, { maxBuffer: 15 * 1024 * 1024 });
+    const pyScout = buildPythonArgs(args);
+    const { stdout } = await execFileAsync(pyScout.bin, pyScout.args, { maxBuffer: 15 * 1024 * 1024, windowsHide: true });
     const summary = JSON.parse(stdout.trim());
 
     // Keep scannedScope synced inside deck_spec.workflow.contentMap when spec exists

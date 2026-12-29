@@ -60,6 +60,8 @@ export interface FeedbackEvent {
 export interface TasteProfile {
   version: number;
   updatedAt: string;
+  seedVersion?: string;
+  dismissedSeedIds?: string[];
   rules: TasteRule[];
   voiceSamples: VoiceSample[];
   feedbackEvents: FeedbackEvent[];
@@ -87,6 +89,16 @@ const VISUAL_SOURCE_LABELS: Record<string, string> = {
   none: "5. Native Diagram Only",
 };
 
+const THEME_LABELS: Record<string, string> = {
+  sage_editorial: "Sage Editorial",
+  warm_sand: "Warm Sand",
+  kku_terracotta: "Academic Terracotta",
+  slate_minimal: "Slate Minimal",
+  midnight_board: "Midnight Board",
+};
+
+const STRUCTURAL_ARCHETYPES = new Set(["cover_editorial", "mind_map_tree", "section_divider"]);
+
 const FORMAL_CONNECTORS = [
   "ดังนั้น",
   "ยิ่งไปกว่านั้น",
@@ -112,7 +124,50 @@ function extractBullets(slide: any): string[] {
       for (const b of c.bullets || []) out.push(typeof b === "string" ? b : `${b.lead || ""} ${b.text || ""}`.trim());
     }
   }
+  if (Array.isArray(slide.stages)) {
+    for (const st of slide.stages) {
+      const t = `${st?.title || ""} ${st?.detail || ""}`.trim();
+      if (t) out.push(t);
+    }
+  }
+  if (Array.isArray(slide.callouts)) {
+    for (const ca of slide.callouts) {
+      const t = `${ca?.title || ""} ${Array.isArray(ca?.lines) ? ca.lines.join(" ") : ca?.text || ""}`.trim();
+      if (t) out.push(t);
+    }
+  }
   return out.filter(Boolean);
+}
+
+function inspectMindMap(mm: any): { leaves: string[]; hasNotes: boolean; hasSlideTags: boolean } {
+  const leaves: string[] = [];
+  let hasNotes = false;
+  let hasSlideTags = false;
+  const tagRe = /\(S\d{1,2}(?:[–-]\s*S?\d{1,2})?\)/i;
+  if (!mm || !Array.isArray(mm.branches)) return { leaves, hasNotes, hasSlideTags };
+  for (const br of mm.branches) {
+    if (br?.label && tagRe.test(String(br.label))) hasSlideTags = true;
+    for (const ch of br?.children || []) {
+      if (typeof ch === "string") {
+        leaves.push(ch.trim());
+        if (tagRe.test(ch)) hasSlideTags = true;
+      } else if (ch && typeof ch === "object") {
+        const lbl = String(ch.label || "").trim();
+        const note = String(ch.note || "").trim();
+        if (note.length >= 6) hasNotes = true;
+        if (tagRe.test(lbl) || tagRe.test(note)) hasSlideTags = true;
+        leaves.push(note ? `${lbl} ${note}`.trim() : lbl);
+      }
+    }
+    for (const grp of br?.groups || []) {
+      for (const ch of grp?.children || []) {
+        const txt = typeof ch === "string" ? ch.trim() : String(ch?.label || "").trim();
+        if (txt) leaves.push(txt);
+        if (tagRe.test(txt)) hasSlideTags = true;
+      }
+    }
+  }
+  return { leaves: leaves.filter(Boolean), hasNotes, hasSlideTags };
 }
 
 function similarityRatio(a: string, b: string): number {
@@ -131,36 +186,110 @@ function similarityRatio(a: string, b: string): number {
 export class TasteMemoryStore {
   private jsonPath: string;
   private mdPath: string;
+  private seedPath: string | null;
 
-  constructor(studioRoot: string) {
-    const dir = path.join(studioRoot, "taste_memory");
+  constructor(dataRoot: string, studioRoot?: string) {
+    const dir = path.join(dataRoot, "taste_memory");
     fs.mkdirSync(dir, { recursive: true });
     this.jsonPath = path.join(dir, "slide_taste_profile.json");
     this.mdPath = path.join(dir, "SLIDE_TASTE_MEMORY.md");
+    this.seedPath = studioRoot ? path.join(studioRoot, "assets", "taste_seed_default.json") : null;
+  }
+
+  private mergeSeedDefaults(profile: TasteProfile): boolean {
+    if (!this.seedPath || !fs.existsSync(this.seedPath)) return false;
+    let seed: any;
+    try {
+      seed = JSON.parse(fs.readFileSync(this.seedPath, "utf-8"));
+    } catch {
+      return false;
+    }
+    const dismissed = new Set<string>(Array.isArray(profile.dismissedSeedIds) ? profile.dismissedSeedIds : []);
+    const existingRuleIds = new Set(profile.rules.map((r) => r.id));
+    const existingRuleTexts = new Set(profile.rules.map((r) => r.summary.trim().toLowerCase()));
+    const existingVoiceIds = new Set(profile.voiceSamples.map((v) => v.id));
+    const existingVoiceExcerpts = new Set(profile.voiceSamples.map((v) => v.excerpt.trim().toLowerCase()));
+    let changed = false;
+
+    if (Array.isArray(seed.rules)) {
+      for (const r of seed.rules) {
+        if (!r?.id || !r?.summary) continue;
+        if (dismissed.has(r.id) || existingRuleIds.has(r.id)) continue;
+        if (existingRuleTexts.has(String(r.summary).trim().toLowerCase())) continue;
+        profile.rules.push({
+          id: String(r.id),
+          polarity: r.polarity === "dislike" ? "dislike" : "like",
+          category: (r.category as TasteCategory) || "custom",
+          summary: String(r.summary),
+          source: String(r.source || "seed_benchmark"),
+          confidence: typeof r.confidence === "number" ? r.confidence : 1,
+          active: r.active !== false,
+          createdAt: String(r.createdAt || new Date().toISOString()),
+        });
+        existingRuleIds.add(String(r.id));
+        existingRuleTexts.add(String(r.summary).trim().toLowerCase());
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(seed.voiceSamples)) {
+      for (const v of seed.voiceSamples) {
+        if (!v?.id || !v?.excerpt) continue;
+        if (dismissed.has(v.id) || existingVoiceIds.has(v.id)) continue;
+        if (existingVoiceExcerpts.has(String(v.excerpt).trim().toLowerCase())) continue;
+        profile.voiceSamples.push({
+          id: String(v.id),
+          lang: v.lang === "en" ? "en" : "th",
+          projectName: String(v.projectName || "Template Sample"),
+          excerpt: String(v.excerpt),
+          createdAt: String(v.createdAt || new Date().toISOString()),
+        });
+        existingVoiceIds.add(String(v.id));
+        existingVoiceExcerpts.add(String(v.excerpt).trim().toLowerCase());
+        changed = true;
+      }
+    }
+
+    if (seed.seedVersion && profile.seedVersion !== String(seed.seedVersion)) {
+      profile.seedVersion = String(seed.seedVersion);
+      changed = true;
+    }
+    if (changed) {
+      profile.dismissedSeedIds = Array.from(dismissed);
+    }
+    return changed;
   }
 
   load(): TasteProfile {
     if (!fs.existsSync(this.jsonPath)) {
       const empty: TasteProfile = {
-        version: 2,
+        version: 3,
         updatedAt: new Date().toISOString(),
+        dismissedSeedIds: [],
         rules: [],
         voiceSamples: [],
         feedbackEvents: [],
         archetypeStats: {},
       };
+      this.mergeSeedDefaults(empty);
       this.save(empty);
       return empty;
     }
     const raw = JSON.parse(fs.readFileSync(this.jsonPath, "utf-8"));
-    return {
+    const profile: TasteProfile = {
       version: raw.version ?? 2,
       updatedAt: raw.updatedAt ?? new Date().toISOString(),
+      seedVersion: raw.seedVersion,
+      dismissedSeedIds: Array.isArray(raw.dismissedSeedIds) ? raw.dismissedSeedIds : [],
       rules: Array.isArray(raw.rules) ? raw.rules : [],
       voiceSamples: Array.isArray(raw.voiceSamples) ? raw.voiceSamples : [],
       feedbackEvents: Array.isArray(raw.feedbackEvents) ? raw.feedbackEvents : [],
       archetypeStats: raw.archetypeStats && typeof raw.archetypeStats === "object" ? raw.archetypeStats : {},
     };
+    if (this.mergeSeedDefaults(profile)) {
+      this.save(profile);
+    }
+    return profile;
   }
 
   save(profile: TasteProfile): void {
@@ -171,8 +300,8 @@ export class TasteMemoryStore {
 
   private syncMarkdown(profile: TasteProfile): void {
     const activeRules = profile.rules.filter((r) => r.active);
-    const seedRules = activeRules.filter((r) => r.source === "seed_benchmark");
-    const learnedRules = activeRules.filter((r) => r.source !== "seed_benchmark");
+    const seedRules = activeRules.filter((r) => r.id.startsWith("seed_") || r.source.startsWith("seed_"));
+    const learnedRules = activeRules.filter((r) => !r.id.startsWith("seed_") && !r.source.startsWith("seed_"));
 
     const lines: string[] = [
       "# Slide Taste Memory (`SLIDE_TASTE_MEMORY`)",
@@ -255,10 +384,22 @@ export class TasteMemoryStore {
       suggestions.push({ ...s, id: `sug_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` });
     };
 
-    // 1. Layout archetype switch
+    // 1. Layout archetype switch (also track archetypeStats signal)
     if (beforeSlide.archetype && afterSlide.archetype && beforeSlide.archetype !== afterSlide.archetype) {
       const fromL = ARCHETYPE_LABELS[beforeSlide.archetype] || beforeSlide.archetype;
       const toL = ARCHETYPE_LABELS[afterSlide.archetype] || afterSlide.archetype;
+      this.ensureStat(profile, beforeSlide.archetype).swapsFrom += 1;
+      this.ensureStat(profile, afterSlide.archetype).swapsTo += 1;
+      profile.feedbackEvents.push({
+        id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: new Date().toISOString(),
+        kind: "layout_swap",
+        projectName,
+        slideId: afterSlide.id,
+        fromArchetype: beforeSlide.archetype,
+        toArchetype: afterSlide.archetype,
+      });
+      this.save(profile);
       pushSug({
         kind: "rule",
         polarity: "like",
@@ -269,26 +410,33 @@ export class TasteMemoryStore {
       });
     }
 
-    // 2. Bullet length tightening / conciseness
-    const bBefore = extractBullets(beforeSlide);
-    const bAfter = extractBullets(afterSlide);
-    if (bBefore.length >= 2 && bAfter.length >= 2) {
-      const avgBefore = bBefore.reduce((acc, s) => acc + s.length, 0) / bBefore.length;
-      const avgAfter = bAfter.reduce((acc, s) => acc + s.length, 0) / bAfter.length;
-      if (avgBefore >= 40 && avgAfter / avgBefore <= 0.75) {
-        const pct = Math.round((1 - avgAfter / avgBefore) * 100);
-        pushSug({
-          kind: "rule",
-          polarity: "like",
-          category: "pacing",
-          summary: `เน้นข้อความ Bullet บนสไลด์ให้สั้นกระชับ (ลดความยาวลง ~${pct}% ให้สแกนอ่านไว)`,
-          reason: `คุณย่อความยาว Bullet บนสไลด์ลง ${pct}%`,
-          source: `slide_edit:${projectName}`,
-        });
-      }
+    // 2. Title shortened / de-colonized (e.g. "Master Roadmap: Acute..." -> "Outline")
+    const tBefore = String(beforeSlide.title || "").trim();
+    const tAfter = String(afterSlide.title || "").trim();
+    if (tBefore.length >= 24 && tAfter.length >= 3 && tAfter.length / tBefore.length <= 0.55) {
+      pushSug({
+        kind: "rule",
+        polarity: "like",
+        category: "typography",
+        summary: `ใช้หัวข้อสไลด์สั้นกระชับตรงประเด็น (เช่น "${tAfter}") ไม่ต้องเขียนหัวข้อยาวหรือขยายความหลังโคลอน`,
+        reason: `คุณย่อหัวข้อสไลด์จาก "${tBefore.slice(0, 36)}..." เหลือ "${tAfter}"`,
+        source: `slide_edit:${projectName}`,
+      });
     }
 
-    // 3. Removed subtitle
+    // 3. Removed kicker (eyebrow label)
+    if ((beforeSlide.kicker || "").trim().length >= 3 && !(afterSlide.kicker || "").trim()) {
+      pushSug({
+        kind: "rule",
+        polarity: "dislike",
+        category: "layout",
+        summary: "ไม่ต้องใส่ Kicker (ป้ายข้อความเล็กเหนือหัวข้อสไลด์) เพื่อให้หัวสไลด์เรียบโล่งขึ้น",
+        reason: "คุณลบ Kicker เหนือหัวข้อสไลด์ออก",
+        source: `slide_edit:${projectName}`,
+      });
+    }
+
+    // 4. Removed subtitle
     if ((beforeSlide.subtitle || "").trim().length >= 8 && !(afterSlide.subtitle || "").trim()) {
       pushSug({
         kind: "rule",
@@ -300,7 +448,105 @@ export class TasteMemoryStore {
       });
     }
 
-    // 4. Visual source switch
+    // 5. Removed ref footer on structural slides (cover / outline / mind map / divider)
+    if (
+      STRUCTURAL_ARCHETYPES.has(afterSlide.archetype) &&
+      (beforeSlide.ref || "").trim().length >= 4 &&
+      !(afterSlide.ref || "").trim()
+    ) {
+      pushSug({
+        kind: "rule",
+        polarity: "dislike",
+        category: "layout",
+        summary: "ไม่ต้องใส่แถบ Ref ท้ายสไลด์ในหน้าโครงสร้าง (ปก / Outline / Mind Map / หน้าคั่นบท)",
+        reason: "คุณลบ Ref อ้างอิงออกจากหน้าโครงสร้างเพื่อให้หน้าสไลด์สะอาดตา",
+        source: `slide_edit:${projectName}`,
+      });
+    }
+
+    // 6. Mind Map simplification / orientation switch
+    if (beforeSlide.mind_map && afterSlide.mind_map) {
+      const mmBefore = inspectMindMap(beforeSlide.mind_map);
+      const mmAfter = inspectMindMap(afterSlide.mind_map);
+      if (
+        beforeSlide.mind_map.orientation &&
+        afterSlide.mind_map.orientation &&
+        beforeSlide.mind_map.orientation !== afterSlide.mind_map.orientation
+      ) {
+        const dirLabel = afterSlide.mind_map.orientation === "top_down" ? "แนวตั้ง (Top-Down)" : "แนวนอน (Horizontal)";
+        pushSug({
+          kind: "rule",
+          polarity: "like",
+          category: "structure",
+          summary: `ชอบวาง Mind Map ในแนว ${dirLabel}`,
+          reason: `คุณสลับทิศทาง Mind Map เป็น ${dirLabel}`,
+          source: `slide_edit:${projectName}`,
+        });
+      }
+      const avgMmBefore = mmBefore.leaves.length
+        ? mmBefore.leaves.reduce((a, s) => a + s.length, 0) / mmBefore.leaves.length
+        : 0;
+      const avgMmAfter = mmAfter.leaves.length
+        ? mmAfter.leaves.reduce((a, s) => a + s.length, 0) / mmAfter.leaves.length
+        : 0;
+      const simplifiedNotes = mmBefore.hasNotes && !mmAfter.hasNotes;
+      const shortenedLeaves = avgMmBefore >= 18 && avgMmAfter > 0 && avgMmAfter / avgMmBefore <= 0.78;
+      if (simplifiedNotes || shortenedLeaves) {
+        pushSug({
+          kind: "rule",
+          polarity: "like",
+          category: "structure",
+          summary: "ในหน้า Mind Map / Outline ให้ใช้เฉพาะคำสำคัญสั้นๆ ไม่ต้องใส่คำอธิบายย่อยยาวหรือรายละเอียดรกในกิ่ง",
+          reason: simplifiedNotes
+            ? "คุณตัดคำอธิบายย่อยในกิ่ง Mind Map ออกให้เหลือเฉพาะหัวข้อสั้น"
+            : "คุณย่อข้อความในกิ่ง Mind Map ให้กระชับขึ้น",
+          source: `slide_edit:${projectName}`,
+        });
+      }
+    }
+
+    // 7. Bullet / Stage / Callout length tightening & de-cluttering
+    const bBefore = extractBullets(beforeSlide);
+    const bAfter = extractBullets(afterSlide);
+    if (bBefore.length >= 2 && bAfter.length >= 2) {
+      const avgBefore = bBefore.reduce((acc, s) => acc + s.length, 0) / bBefore.length;
+      const avgAfter = bAfter.reduce((acc, s) => acc + s.length, 0) / bAfter.length;
+      if (avgBefore >= 36 && avgAfter / avgBefore <= 0.78) {
+        const pct = Math.round((1 - avgAfter / avgBefore) * 100);
+        pushSug({
+          kind: "rule",
+          polarity: "like",
+          category: "pacing",
+          summary: `เน้นข้อความบนสไลด์ให้สั้นกระชับ (ลดความยาวลง ~${pct}% ให้สแกนอ่านไว)`,
+          reason: `คุณย่อความยาวข้อความบนสไลด์ลง ${pct}%`,
+          source: `slide_edit:${projectName}`,
+        });
+      }
+    }
+    if (bBefore.length >= 4 && bAfter.length >= 1 && bAfter.length <= bBefore.length - 2) {
+      pushSug({
+        kind: "rule",
+        polarity: "like",
+        category: "pacing",
+        summary: `คุมจำนวน Bullet บนสไลด์ให้น้อยลง (~${bAfter.length} ข้อ/หน้า) ไม่ยัดแน่นเกินไป`,
+        reason: `คุณลดจำนวนข้อบนสไลด์จาก ${bBefore.length} เหลือ ${bAfter.length} ข้อ`,
+        source: `slide_edit:${projectName}`,
+      });
+    }
+
+    // 8. Removed bottom Key Pearl box
+    if (beforeSlide.pearl && !afterSlide.pearl) {
+      pushSug({
+        kind: "rule",
+        polarity: "dislike",
+        category: "layout",
+        summary: "ลดการใช้กล่อง Key Pearl ท้ายสไลด์เมื่อเนื้อหาหลักชัดเจนแล้ว เพื่อให้สไลด์โล่งขึ้น",
+        reason: "คุณลบกล่อง Key Pearl ท้ายสไลด์ออก",
+        source: `slide_edit:${projectName}`,
+      });
+    }
+
+    // 9. Visual source switch
     if (beforeSlide.visual_source && afterSlide.visual_source && beforeSlide.visual_source !== afterSlide.visual_source) {
       const vLabel = VISUAL_SOURCE_LABELS[afterSlide.visual_source] || afterSlide.visual_source;
       pushSug({
@@ -313,7 +559,44 @@ export class TasteMemoryStore {
       });
     }
 
-    return suggestions.slice(0, 2);
+    // 10. Figure side preference
+    if (beforeSlide.figure_side && afterSlide.figure_side && beforeSlide.figure_side !== afterSlide.figure_side) {
+      const sideTh = afterSlide.figure_side === "left" ? "ซ้าย" : "ขวา";
+      pushSug({
+        kind: "rule",
+        polarity: "like",
+        category: "layout",
+        summary: `ชอบวางรูปภาพไว้ด้าน${sideTh}ของสไลด์ใน Layout แบบ Open Canvas`,
+        reason: `คุณย้ายตำแหน่งรูปภาพไปด้าน${sideTh}`,
+        source: `slide_edit:${projectName}`,
+      });
+    }
+
+    return suggestions.slice(0, 3);
+  }
+
+  /**
+   * ANALYZE-AND-PROPOSE: Proposes default theme color preference when user switches deck theme.
+   */
+  analyzeThemeChange(params: { beforeTheme: string; afterTheme: string; projectName: string }): TasteSuggestion[] {
+    const { beforeTheme, afterTheme, projectName } = params;
+    if (!beforeTheme || !afterTheme || beforeTheme === afterTheme) return [];
+    const profile = this.load();
+    const existingNorms = new Set(profile.rules.filter((r) => r.active).map((r) => r.summary.trim().toLowerCase()));
+    const label = THEME_LABELS[afterTheme] || afterTheme;
+    const summary = `ชอบใช้โทนสี ${label} (${afterTheme}) เป็นธีมหลักของสไลด์`;
+    if (existingNorms.has(summary.toLowerCase())) return [];
+    return [
+      {
+        id: `sug_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: "rule",
+        polarity: "like",
+        category: "color",
+        summary,
+        reason: `คุณเปลี่ยนโทนสีสไลด์เป็น ${label}`,
+        source: `theme_edit:${projectName}`,
+      },
+    ];
   }
 
   /**
@@ -435,6 +718,11 @@ export class TasteMemoryStore {
   deleteVoiceSample(sampleId: string): TasteProfile {
     const profile = this.load();
     profile.voiceSamples = profile.voiceSamples.filter((v) => v.id !== sampleId);
+    if (sampleId.startsWith("seed_")) {
+      const dismissed = new Set(profile.dismissedSeedIds || []);
+      dismissed.add(sampleId);
+      profile.dismissedSeedIds = Array.from(dismissed);
+    }
     this.save(profile);
     return profile;
   }
@@ -585,6 +873,11 @@ export class TasteMemoryStore {
       }
     } else if (action === "delete" && payload?.id) {
       profile.rules = profile.rules.filter((x) => x.id !== payload.id);
+      if (payload.id.startsWith("seed_")) {
+        const dismissed = new Set(profile.dismissedSeedIds || []);
+        dismissed.add(payload.id);
+        profile.dismissedSeedIds = Array.from(dismissed);
+      }
       this.save(profile);
     }
     return profile;
