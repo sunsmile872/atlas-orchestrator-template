@@ -9,7 +9,9 @@ export type ProposalTasteCategory =
   | "structure"
   | "statistics"
   | "citations"
+  | "citations_docx"
   | "kku_style"
+  | "workflow"
   | "anti_ai"
   | "custom";
 
@@ -39,6 +41,8 @@ export interface ProposalTasteSuggestion {
 export interface ProposalTasteProfile {
   version: number;
   updatedAt: string;
+  seedVersion?: string;
+  dismissedSeedIds?: string[];
   rules: ProposalTasteRule[];
   pendingSuggestions: ProposalTasteSuggestion[];
 }
@@ -134,32 +138,89 @@ function defaultSeedRules(): ProposalTasteRule[] {
 export class ProposalTasteStore {
   private jsonPath: string;
   private mdPath: string;
+  private seedPath: string | null;
 
-  constructor(studioRoot: string) {
-    const dir = path.join(studioRoot, "taste_memory");
+  constructor(dataRoot: string, studioRoot?: string) {
+    const dir = path.join(dataRoot, "taste_memory");
     fs.mkdirSync(dir, { recursive: true });
     this.jsonPath = path.join(dir, "proposal_taste_profile.json");
     this.mdPath = path.join(dir, "PROPOSAL_TASTE_MEMORY.md");
+    this.seedPath = studioRoot ? path.join(studioRoot, "assets", "proposal_taste_seed_default.json") : null;
+  }
+
+  private mergeSeedDefaults(profile: ProposalTasteProfile): boolean {
+    if (!this.seedPath || !fs.existsSync(this.seedPath)) return false;
+    let seed: any;
+    try {
+      seed = JSON.parse(fs.readFileSync(this.seedPath, "utf-8"));
+    } catch {
+      return false;
+    }
+    const dismissed = new Set<string>(Array.isArray(profile.dismissedSeedIds) ? profile.dismissedSeedIds : []);
+    const existingIds = new Set(profile.rules.map((r) => r.id));
+    const existingTexts = new Set(profile.rules.map((r) => r.summary.trim().toLowerCase()));
+    let changed = false;
+
+    if (Array.isArray(seed.rules)) {
+      for (const r of seed.rules) {
+        if (!r?.id || !r?.summary) continue;
+        if (dismissed.has(r.id) || existingIds.has(r.id)) continue;
+        if (existingTexts.has(String(r.summary).trim().toLowerCase())) continue;
+        profile.rules.push({
+          id: String(r.id),
+          polarity: r.polarity === "like" ? "like" : "dislike",
+          category: (r.category as ProposalTasteCategory) || "custom",
+          summary: String(r.summary),
+          fromPhrase: r.fromPhrase ? String(r.fromPhrase) : undefined,
+          toPhrase: r.toPhrase ? String(r.toPhrase) : undefined,
+          source: String(r.source || "seed_proposal_style"),
+          active: r.active !== false,
+          createdAt: String(r.createdAt || nowIso()),
+        });
+        existingIds.add(String(r.id));
+        existingTexts.add(String(r.summary).trim().toLowerCase());
+        changed = true;
+      }
+    }
+
+    if (seed.seedVersion && profile.seedVersion !== String(seed.seedVersion)) {
+      profile.seedVersion = String(seed.seedVersion);
+      changed = true;
+    }
+    if (changed) {
+      profile.dismissedSeedIds = Array.from(dismissed);
+    }
+    return changed;
   }
 
   load(): ProposalTasteProfile {
     if (!fs.existsSync(this.jsonPath)) {
       const seeded: ProposalTasteProfile = {
-        version: 1,
+        version: 2,
         updatedAt: nowIso(),
-        rules: defaultSeedRules(),
+        dismissedSeedIds: [],
+        rules: [],
         pendingSuggestions: [],
       };
+      if (!this.mergeSeedDefaults(seeded)) {
+        seeded.rules = defaultSeedRules();
+      }
       this.save(seeded);
       return seeded;
     }
     const raw = JSON.parse(fs.readFileSync(this.jsonPath, "utf-8"));
-    return {
+    const profile: ProposalTasteProfile = {
       version: raw.version ?? 1,
       updatedAt: raw.updatedAt ?? nowIso(),
+      seedVersion: raw.seedVersion,
+      dismissedSeedIds: Array.isArray(raw.dismissedSeedIds) ? raw.dismissedSeedIds : [],
       rules: Array.isArray(raw.rules) ? raw.rules : [],
       pendingSuggestions: Array.isArray(raw.pendingSuggestions) ? raw.pendingSuggestions : [],
     };
+    if (this.mergeSeedDefaults(profile)) {
+      this.save(profile);
+    }
+    return profile;
   }
 
   save(profile: ProposalTasteProfile): ProposalTasteProfile {
@@ -308,6 +369,11 @@ export class ProposalTasteStore {
   deleteRule(ruleId: string): ProposalTasteProfile {
     const profile = this.load();
     profile.rules = profile.rules.filter((x) => x.id !== ruleId);
+    if (ruleId.startsWith("pt_seed_")) {
+      const dismissed = new Set(profile.dismissedSeedIds || []);
+      dismissed.add(ruleId);
+      profile.dismissedSeedIds = Array.from(dismissed);
+    }
     return this.save(profile);
   }
 

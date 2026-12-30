@@ -35,7 +35,7 @@ const PROPOSAL_APP_URI = "ui://atlas-studio/proposal-studio.html";
 const workspace = new WorkspaceManager(STUDIO_ROOT, DATA_ROOT);
 const tasteStore = new TasteMemoryStore(DATA_ROOT, STUDIO_ROOT);
 const proposalWorkspace = new ProposalWorkspaceManager(STUDIO_ROOT);
-const proposalTaste = new ProposalTasteStore(DATA_ROOT);
+const proposalTaste = new ProposalTasteStore(DATA_ROOT, STUDIO_ROOT);
 
 const server = new McpServer({
   name: "atlas-studio",

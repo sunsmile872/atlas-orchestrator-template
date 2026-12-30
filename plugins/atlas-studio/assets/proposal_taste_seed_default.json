@@ -1,0 +1,212 @@
+{
+  "seedVersion": "2026-12-29T23:54:19.000Z",
+  "rules": [
+    {
+      "id": "pt_seed_meta_analysis",
+      "polarity": "dislike",
+      "category": "thai_phrasing",
+      "summary": "ห้ามใช้คำว่า 'วิเคราะห์อภิมาน' ให้ใช้ 'การศึกษาแบบ meta-analysis'",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-24T12:38:31.692Z",
+      "fromPhrase": "วิเคราะห์อภิมาน",
+      "toPhrase": "การศึกษาแบบ meta-analysis"
+    },
+    {
+      "id": "pt_seed_consensus",
+      "polarity": "dislike",
+      "category": "thai_phrasing",
+      "summary": "ห้ามใช้คำว่า 'ฉันทามติ' ในเนื้อหาแพทย์ ให้ใช้ 'เกณฑ์วินิจฉัย Delphi 2018' โดยไม่ต้องใส่ชื่อผู้แต่งยาวในเนื้อหา",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-24T12:38:31.692Z",
+      "fromPhrase": "ฉันทามติ",
+      "toPhrase": "เกณฑ์วินิจฉัย"
+    },
+    {
+      "id": "pt_seed_categorical",
+      "polarity": "dislike",
+      "category": "thai_phrasing",
+      "summary": "ใช้ 'ตัวแปรเชิงกลุ่ม (categorical variables)' แทน 'ตัวแปรแจงนับ'",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-24T12:38:31.692Z",
+      "fromPhrase": "ตัวแปรแจงนับ",
+      "toPhrase": "ตัวแปรเชิงกลุ่ม"
+    },
+    {
+      "id": "pt_seed_no_premature_n",
+      "polarity": "dislike",
+      "category": "structure",
+      "summary": "ไม่ใส่จำนวนกลุ่มตัวอย่าง (N = 60/40) หรือรายการชื่อสถิติยาวๆ ในบทนำ วัตถุประสงค์ และขอบเขต ให้ไปเปิดตัวครั้งแรกในหัวข้อคำนวณขนาดตัวอย่าง (11.3)",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-24T12:38:31.692Z"
+    },
+    {
+      "id": "pt_seed_no_ec_codes",
+      "polarity": "dislike",
+      "category": "kku_style",
+      "summary": "ไม่แปะรหัสแบบฟอร์ม EC (เช่น SUB-01 ข้อ 2.x, SUB-10, SUB-02 V6.0) หรือตารางสัดส่วน % ในหัวข้อ 2 ลงในเนื้อหาโครงร่าง คงเฉพาะเนื้อหาสาระจริยธรรมและ PDPA ครบถ้วน",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-24T12:38:31.692Z"
+    },
+    {
+      "id": "pt_seed_lit_stats_diet",
+      "polarity": "like",
+      "category": "statistics",
+      "summary": "ในบททบทวนวรรณกรรมคัดเฉพาะตัวเลขหลักที่สื่อประเด็นจริง ตัดเลขสถิติจุกจิก (SMD, bifactor, ω, SEM, MDC, SD หลายชุด) ออกให้อ่านลื่น และใช้สถิติใน 11.7 ที่กดรันใน IBM SPSS Statistics ได้จริง",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-24T12:38:31.692Z"
+    },
+    {
+      "id": "pt_seed_kku_pmr_style",
+      "polarity": "like",
+      "category": "kku_style",
+      "summary": "ใช้รูปแบบสาขาวิชาเวชศาสตร์ฟื้นฟู มข.: มีหน้าปกทางการ, ใช้ 'สาขาวิชาเวชศาสตร์ฟื้นฟู' + 'ว.ว.', มีหัวข้อย่อย 'ช่องว่างขององค์ความรู้ (Gap of knowledge)' ปิดท้ายบทที่ 6 (ไม่ใส่ตารางเปรียบเทียบขายของที่มีแถว 'การศึกษาครั้งนี้')",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-24T12:38:31.692Z"
+    },
+    {
+      "id": "pt_seed_chronological_intro",
+      "polarity": "like",
+      "category": "structure",
+      "summary": "เล่าบทนำเรียงตามลำดับเวลาและเหตุผลเป็นเส้นตรง (เช่น CSI 2012 -> ข้อจำกัดความเครียด -> IASP 2021 ตามมา -> Nijs 2021 แนะนำให้ใช้คู่กัน) ไม่ยัดชื่อ paper 12 ชื่อลงในบทนำ",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-24T12:38:31.692Z"
+    },
+    {
+      "id": "pt_seed_rule_999cab27",
+      "polarity": "like",
+      "category": "statistics",
+      "summary": "เขียนโครงร่างและแผนสถิติ (11.3, 11.7) ด้วยภาษาแพทย์อ่านง่ายกระชับระดับแพทย์ประจำบ้าน (ใช้ 'ควบคุมอิทธิพลของ...' แทน 'ค่าเฉลี่ยปรับแก้แล้ว') ตัดศัพท์สถิติระดับ PhD ที่รกตา (Hierarchical ANCOVA, ภาวะพหุสัมพันธ์ร่วม, Wald vs null-variance, Paired DeLong r=0.55, R²_gx) ออกจากตัวโครงร่างและเก็บไว้ใน SOT.md แทน",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-26T01:40:00.000Z",
+      "fromPhrase": "ค่าเฉลี่ยปรับแก้แล้ว / Hierarchical ANCOVA / ภาวะพหุสัมพันธ์ร่วม",
+      "toPhrase": "เปรียบเทียบโดยควบคุมอิทธิพลของ... / สถิติ ANCOVA / ความสัมพันธ์ร่วมระหว่างตัวแปร"
+    },
+    {
+      "id": "pt_seed_rule_b1496c49",
+      "polarity": "dislike",
+      "category": "structure",
+      "summary": "ห้ามยัดรายละเอียดช่วงวันสืบค้นหรือสถิติยิบย่อยลงในหัวข้อที่ 3 (ความเป็นมา) และห้ามใส่ศัพท์กลไกย่อห้วนๆ (เช่น Top-down / Bottom-up) ในกล่องผลลัพธ์ของรูปที่ 1 ให้เล่าหัวข้อที่ 3 กระชับ 3–4 ย่อหน้า อ่านรอบเดียวเข้าใจ และใช้ภาษาคลินิกตรงไปตรงมาในรูปประกอบ",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-26T01:40:00.000Z"
+    },
+    {
+      "id": "pt_seed_rule_12a97b7b",
+      "polarity": "dislike",
+      "category": "thai_phrasing",
+      "summary": "ห้ามใช้คำว่า 'การศึกษาไปข้างหน้า' หรือ 'การศึกษาไปข้างหน้าเชิงสังเกตการณ์' ให้ใช้ 'การศึกษาเชิงสังเกตแบบติดตามผล' แทน",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-26T02:30:00.000Z",
+      "fromPhrase": "การศึกษาไปข้างหน้า",
+      "toPhrase": "การศึกษาเชิงสังเกตแบบติดตามผล"
+    },
+    {
+      "id": "pt_seed_rule_f0f331ca",
+      "polarity": "dislike",
+      "category": "structure",
+      "summary": "ห้ามใส่เกณฑ์คัดออก (เช่น 'ที่ไม่เป็น Fibromyalgia' / 'Non-Fibromyalgia') ลงในชื่อเรื่องหรือแปะสร้อยซ้ำทุกหัวข้อ ให้ระบุในเกณฑ์คัดออก (11.2) และบทนำ/ทบทวนวรรณกรรมเท่านั้น",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-26T05:05:00.000Z",
+      "fromPhrase": "ที่ไม่เป็น Fibromyalgia / Non-Fibromyalgia (ในชื่อเรื่อง)",
+      "toPhrase": "(ตัดออกจากชื่อเรื่อง ระบุไว้ใน Exclusion Criteria 11.2)"
+    },
+    {
+      "id": "pt_seed_rule_b28daf19",
+      "polarity": "dislike",
+      "category": "thai_phrasing",
+      "summary": "เลี่ยงคำแปลไทยแข็งๆ จากอังกฤษ และห้ามขึ้นต้นย่อหน้าติดกันด้วยคำว่า 'แม้...'",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-26T05:05:00.000Z",
+      "fromPhrase": "จุดกดเจ็บชนิดแสดงอาการ / ก่อการบาดเจ็บ / คุณค่าการทำนาย / การตอบสนองไม่เพียงพอ / มีคำตอบผิดปกติในข้อ 9",
+      "toPhrase": "จุดกดเจ็บ (active MTrP) / ทำให้เกิดการบาดเจ็บต่อเนื้อเยื่อและกระดูกในวงกว้าง / ความสามารถในการทำนาย / การไม่ตอบสนอง / มีคะแนนในข้อ 9 ตั้งแต่ 1 คะแนนขึ้นไป"
+    },
+    {
+      "id": "pt_seed_rule_a0a03b82",
+      "polarity": "dislike",
+      "category": "structure",
+      "summary": "ในบททบทวนวรรณกรรม (หัวข้อที่ 6) ห้ามอ้างเลขหน้า/ชื่อกรอบแบบรายงานจับผิดเปเปอร์ (เช่น 'หน้า 2629', 'Panel 3', 'หัวข้อ 4.5') และห้ามเขียนข้อย่อยสถิติใน 11.7 ยาวเป็นพืดก้อนเดียวเกิน 500 ตัวอักษร (ให้แตกข้อย่อยสั้นๆ อ่านง่าย)",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-26T05:05:00.000Z"
+    },
+    {
+      "id": "pt_seed_rule_f249628c",
+      "polarity": "dislike",
+      "category": "thai_phrasing",
+      "summary": "ห้ามใช้คำแปลไทยแข็งๆ จากอังกฤษชุดที่ 2 (ภาระอาการทางคลินิก/ภาระอาการ, แยกชั้น, ขับเคลื่อนผลบวกลวง, การศึกษาภาคตัดขวางระยะที่ 1 ด้านการจำแนกกลุ่มอาการทางคลินิก/Phase-1 diagnostic phenotyping, คำอธิบายกลไกความปวด, การรับรู้ระดับรุนแรง) ให้ใช้ภาษาแพทย์ไทยที่เป็นธรรมชาติแทน",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-28T06:51:00.000Z",
+      "fromPhrase": "ภาระอาการทางคลินิก / แยกชั้น / ขับเคลื่อนผลบวกลวง / ระยะที่ 1 ด้านการจำแนกกลุ่มอาการทางคลินิก / คำอธิบายกลไกความปวด / การรับรู้ระดับรุนแรง",
+      "toPhrase": "ความรุนแรงของอาการและผลกระทบต่อชีวิตประจำวัน / วิเคราะห์แยกกลุ่ม / ทำให้เกิดผลบวกลวง / การศึกษาภาคตัดขวาง / การจำแนกกลไกความปวด / ปัญหาด้านการสื่อสารหรือความจำระดับรุนแรง"
+    },
+    {
+      "id": "pt_seed_rule_9da1cf64",
+      "polarity": "dislike",
+      "category": "structure",
+      "summary": "เขียนวัตถุประสงค์ (หัวข้อ 4) และคำถามวิจัย (หัวข้อ 5) ให้สั้นคม 1–2 บรรทัดต่อข้อ ห้ามยัดรายการชื่อสถิติ (Sensitivity, Specificity, PPV, NPV, ROC) หรือชื่อตัวแปรยาวๆ ลงในหัวข้อ 4–5 (ให้ไปอยู่ใน 11.7 อย่างเดียว), ตรวจชื่อเรื่องไทย–อังกฤษให้ตรงกัน 100%, และห้ามหลุดรหัสแบบฟอร์ม ECKKU V6.0 แม้ในภาคผนวก (หัวข้อ 15)",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-28T06:51:00.000Z"
+    },
+    {
+      "id": "pt_seed_rule_b7ca09c2",
+      "polarity": "like",
+      "category": "structure",
+      "summary": "ใช้โครงสร้างโครงร่างภาควิชาแบบกระชับ 9 หัวข้อ (ตาม ตัวอย่างproposal.pdf: หน้าปก, ชื่อโครงการ, ความเป็นมา, วัตถุประสงค์, ทบทวนวรรณกรรม + Gap of knowledge, ระเบียบวิธีวิจัย, ประโยชน์ที่คาดว่าจะได้รับ, แผนดำเนินการ, เอกสารอ้างอิง) เป็นค่าตั้งต้นเสมอ ไม่ใส่หน้าปก Expedited, PECO, สมมติฐาน/กรอบแนวคิดแยก, ขอบเขต, ตารางนิยาม, ข้อจำกัด, STROBE, การฝึกปฏิบัติ 3–5 ราย หรือรหัสแบบฟอร์ม EC — ขยายเป็น 16 หัวข้อ ECKKU V6.0 เฉพาะเมื่อผู้วิจัยสั่งยื่น EC จริงเท่านั้น",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-29T23:54:19.000Z"
+    },
+    {
+      "id": "pt_seed_rule_d0a269e6",
+      "polarity": "dislike",
+      "category": "thai_phrasing",
+      "summary": "หลีกเลี่ยงคำแปลไทยแข็งๆ คำฟุ่มเฟือย และการย่อชื่อโรคห้วนๆ ในโครงร่างวิจัย (เช่น ข้างเตียง, ในเชิงพยาธิสรีรวิทยา, ความถูกต้องโดยรวม, เกณฑ์ปรับปรุงซ้ำทุกจุด) และใช้ศัพท์สถิติอังกฤษมาตรฐาน (Sensitivity, Specificity, PPV, NPV, Accuracy, AUC, κ) ในบททบทวนวรรณกรรมได้",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-29T23:54:19.000Z",
+      "fromPhrase": "ข้างเตียง / ในเชิงพยาธิสรีรวิทยา / ความถูกต้องโดยรวม / เกณฑ์ปรับปรุง [ซ้ำทุกจุด] / ย่อชื่อโรคห้วนๆ",
+      "toPhrase": "ทางคลินิกหรือในห้องตรวจ / ด้านกลไกการเกิดโรค (pathophysiology) / Accuracy / เกณฑ์ [ชื่อเกณฑ์] / เขียนชื่อโรคเต็มให้อ่านง่าย"
+    },
+    {
+      "id": "pt_seed_rule_c5a21571",
+      "polarity": "dislike",
+      "category": "structure",
+      "summary": "เล่าความเป็นมา 3–4 ย่อหน้าเรียงเหตุผลเส้นตรง (≤ 750 ตัวอักษร/ย่อหน้า) ไม่เชื่อมข้อเท็จจริงคนละเรื่องด้วย แม้...แต่ ไม่นำข้อจำกัดเรื่องขนาดตัวอย่างเล็กหรือ CI กว้างของงานไทยก่อนหน้ามาวิจารณ์ในความเป็นมา แยกวัตถุประสงค์หลัก–รองให้ชัดเจน และแตกข้อย่อยสถิติให้สั้น (< 400 ตัวอักษร/ข้อ) โดยเก็บศัพท์สถิติขั้นสูง (เช่น Firth/EPV ยาวๆ) ไว้ใน SOT.md",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-29T23:54:19.000Z"
+    },
+    {
+      "id": "pt_seed_rule_ba2df42e",
+      "polarity": "like",
+      "category": "citations_docx",
+      "summary": "ยึดนโยบาย Full-Text First (100%): คัดเฉพาะเปเปอร์ที่เข้าถึง PDF ตัวเต็มได้ เลี่ยงเปเปอร์ที่มีแค่ Abstract หรือ pilot study ย้อนหลังขนาดเล็ก และไม่บังคับอ้างตำราสูตรขนาดตัวอย่าง/EPV เว้นแต่จำเป็นหรือกรรมการขอ; เมื่อส่งออก Word .docx ใช้ TH Sarabun New (w:szCs/w:bCs/w:iCs), ขาว-ดำล้วน, สมการ OMML แท้, เลขตัวยกอ้างอิงแบบ Vancouver แท้ (<w:vertAlign w:val=\"superscript\"/>), รายการอ้างอิงท้ายเล่มแบบ Vancouver ICMJE ชื่อวารสารตัวตรงไม่เอียง (คง doi/PMID), แผนผัง 300 DPI ติดคำบรรยาย และตาราง Timeline ไม่ตัดแบ่งหน้า",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-29T23:54:19.000Z"
+    },
+    {
+      "id": "pt_seed_rule_5012a393",
+      "polarity": "like",
+      "category": "workflow",
+      "summary": "ยึดจังหวะทำงาน Propose-Before-Edit + Markdown-First: เมื่อได้รับคอมเมนต์หรือคำขอปรับโครงร่าง ให้วิเคราะห์เหตุผลและแจกแจงจุดที่จะแก้ให้ผู้วิจัยเคาะก่อนลงมือแก้จริงเสมอ (เว้นแต่สั่ง ลุยเลย) และให้ตรวจ Track Changes Diff ใน Proposal Studio จนลงตัวก่อนจึงส่งออกไฟล์ Word .docx",
+      "source": "seed_proposal_style",
+      "active": true,
+      "createdAt": "2026-12-29T23:54:19.000Z"
+    }
+  ]
+}

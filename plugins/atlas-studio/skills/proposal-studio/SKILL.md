@@ -26,10 +26,12 @@ so Proposal Studio immediately highlights every insertion (green) and deletion (
 
 ### 3. Batch Revision (`[Atlas Proposal Studio v1.0 — Batch Revision]`)
 1. Read `PROPOSAL_TASTE_MEMORY` via `get_proposal_taste_memory`.
-2. Call `snapshot_proposal_before_edit` (pass `resolveCommentIds` for addressed comments).
-3. Dispatch **Agent 05 (`research-irb-writer`, `[Sub·Inherit]`)** to apply all requested edits cleanly while preserving exact citation numbering and zero fabrication.
-4. Run local audit (`deliverable_auditor.py` / `proposal_engine.py audit`) to confirm `0` `Must-Fix` issues.
-5. Call `atlas-studio_studio:open_proposal_studio(projectPath=..., fileName=..., viewMode="diff", bannerMessage="...")` so the user can review Green/Red Track Changes immediately.
+2. **Propose-Before-Edit Gate:** Unless the user explicitly commands immediate execution (e.g., `"ลุยเลย"`), analyze all pending comments and present a concise point-by-point revision proposal first; wait for user confirmation before editing files.
+3. Call `snapshot_proposal_before_edit` (pass `resolveCommentIds` for addressed comments).
+4. Dispatch **Agent 05 (`research-irb-writer`, `[Sub·Inherit]`)** to apply all approved edits cleanly while preserving exact sequential citation numbering (`1..N`) and zero fabrication.
+5. Run local audit (`deliverable_auditor.py` / `proposal_engine.py audit`) to confirm `0` `Must-Fix` issues.
+6. Call `atlas-studio_studio:open_proposal_studio(projectPath=..., fileName=..., viewMode="diff", bannerMessage="...")` so the user can review Green/Red Track Changes in Markdown-First mode **before** exporting `.docx`.
+7. **On-Demand `.docx` Export Standard:** Export `.docx` only when explicitly requested, enforcing `TH Sarabun New` (`w:szCs/w:bCs/w:iCs`), formal monochrome (`max_rgb_channel_diff == 0`), native Word OMML (`<m:oMath>`), native Word OOXML superscript Vancouver citations (`<w:vertAlign w:val="superscript"/>`), non-italic ICMJE Vancouver journal titles (retaining `doi:`/`PMID:`), 300-DPI monochrome figures kept with captions, and intact Timeline tables (`keep_with_next`).
 
 ### 4. Final QA (`[Atlas Proposal Studio v1.0 — Final QA Audit (Gate 11 + Gate 12)]`)
 Dispatch isolated **Tier 3 Gates**:
